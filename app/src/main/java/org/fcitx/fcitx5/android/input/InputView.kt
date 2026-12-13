@@ -65,6 +65,8 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.imageDrawable
+import org.fcitx.fcitx5.android.input.handwriting.HandwritingFrame
+import org.fcitx.fcitx5.android.input.handwriting.InkRecognizerHelper
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow
 import timber.log.Timber
@@ -100,6 +102,14 @@ class InputView(
     private val oneHandedListener = OneHandedMode.Listener { updateKeyboardSize() }
 
     private val uiTheme: Theme = theme
+
+    private val handwritingFrame = HandwritingFrame(
+        context,
+        theme,
+        InkRecognizerHelper { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
+        { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue() },
+        { text -> service.commitText(text) }
+    )
 
     private var oneHandedResizing = false
 
@@ -337,7 +347,14 @@ class InputView(
                 endOfParent()
                 bottomOfParent()
             })
-            add(windowManager.view, lParams {
+            handwritingFrame.addView(
+                windowManager.view,
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            add(handwritingFrame, lParams {
                 below(kawaiiBar.view)
                 above(bottomPaddingSpace)
                 /**
@@ -380,7 +397,7 @@ class InputView(
     private fun updateKeyboardSize() {
         val oneHanded = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE &&
             OneHandedMode.mode != OneHandedMode.OFF
-        windowManager.view.updateLayoutParams {
+        handwritingFrame.updateLayoutParams {
             height = if (oneHanded) {
                 (keyboardHeightPx * (0.5f + OneHandedMode.scale / 200f)).toInt()
             } else {
@@ -403,7 +420,7 @@ class InputView(
             // hide side padding space views when unnecessary
             leftPaddingSpace.visibility = GONE
             rightPaddingSpace.visibility = GONE
-            windowManager.view.updateLayoutParams<LayoutParams> {
+            handwritingFrame.updateLayoutParams<LayoutParams> {
                 startToEnd = unset
                 endToStart = unset
                 startOfParent()
@@ -418,7 +435,7 @@ class InputView(
             rightPaddingSpace.updateLayoutParams {
                 width = rightPad
             }
-            windowManager.view.updateLayoutParams<LayoutParams> {
+            handwritingFrame.updateLayoutParams<LayoutParams> {
                 startToStart = unset
                 endToEnd = unset
                 startToEndOf(leftPaddingSpace)

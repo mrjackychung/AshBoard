@@ -93,6 +93,36 @@ class MainFragment : PaddingPreferenceFragment() {
                     }
                 )
             }
+            addCategory("AshBoard 手写 / Handwriting") {
+                addPreference(
+                    androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
+                        key = "ash_keyboard_handwriting_ui"
+                        isPersistent = false
+                        title = "键盘手写"
+                        summary = "在字母键上滑动即可手写；开启后字母键上滑符号会被手写取代（符号请长按输入）"
+                        isChecked = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.setValue(newValue as Boolean)
+                            true
+                        }
+                    }
+                )
+                addPreference(
+                    androidx.preference.ListPreference(requireContext()).apply {
+                        key = "ash_handwriting_model_ui"
+                        isPersistent = false
+                        title = "手写识别语言"
+                        entries = arrayOf("繁體中文（台灣）", "粵語（香港）", "简体中文")
+                        entryValues = arrayOf("zh-Hant-TW", "yue-Hant-HK", "zh-Hans-CN")
+                        value = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue()
+                        summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.setValue(newValue as String)
+                            true
+                        }
+                    }
+                )
+            }
             addCategory("Fcitx") {
                 addDestinationPreference(
                     R.string.global_options,

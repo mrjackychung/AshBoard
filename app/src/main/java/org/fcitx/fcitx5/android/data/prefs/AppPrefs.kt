@@ -40,6 +40,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val oneHandedMode = int("one_handed_mode", 0)
         val oneHandedSide = int("one_handed_side", 2)
         val oneHandedScale = int("one_handed_scale", 84)
+        val keyboardHandwriting = bool("keyboard_handwriting", true)
+        val handwritingModel = string("handwriting_model", "zh-Hant-TW")
     }
 
     inner class Advanced : ManagedPreferenceCategory(R.string.advanced, sharedPreferences) {

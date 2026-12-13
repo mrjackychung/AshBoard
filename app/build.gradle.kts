@@ -84,6 +84,7 @@ dependencies {
     implementation(project(":lib:fcitx5-chinese-addons"))
     implementation(project(":lib:common"))
     implementation(libs.kotlinx.coroutines)
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.appcompat)

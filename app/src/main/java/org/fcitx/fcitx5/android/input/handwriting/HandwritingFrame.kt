@@ -1,0 +1,257 @@
+package org.fcitx.fcitx5.android.input.handwriting
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef
+import org.fcitx.fcitx5.android.input.keyboard.KeyView
+import splitties.dimensions.dp
+import kotlin.math.hypot
+
+/**
+ * Wraps the keyboard windows. When enabled, sliding a finger that starts on a letter key
+ * switches to handwriting: the key press is cancelled, the strokes are drawn over the keyboard,
+ * and after a short pause the strokes are recognized and shown as candidates.
+ */
+@SuppressLint("ViewConstructor")
+class HandwritingFrame(
+    context: Context,
+    private val theme: Theme,
+    private val recognizer: InkRecognizerHelper,
+    private val isEnabled: () -> Boolean,
+    private val commit: (String) -> Unit
+) : FrameLayout(context) {
+
+    private val strokes = mutableListOf<MutableList<InkPoint>>()
+    private var current: MutableList<InkPoint>? = null
+    private var writing = false
+    private var recognized = false
+    private var downX = 0f
+    private var downY = 0f
+    private var downT = 0L
+    private var downOnLetter = false
+    private var downOnStrip = false
+    private var lastUpAt = 0L
+
+    private val slop = dp(14f)
+    private val gapMs = 650L
+    private val handler = Handler(Looper.getMainLooper())
+    private val recognizeRunnable = Runnable { recognizeNow() }
+
+    private val paint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(5f)
+        isAntiAlias = true
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = theme.accentKeyBackgroundColor.toInt()
+    }
+
+    private val candidateRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private val strip = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        setBackgroundColor(theme.barColor.toInt())
+        elevation = dp(4f)
+        visibility = View.GONE
+        addView(candidateRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+
+    init {
+        addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, dp(46)).apply { gravity = Gravity.TOP })
+        setWillNotDraw(false)
+    }
+
+    private fun keyUnder(x: Float, y: Float): KeyView? {
+        fun find(v: View, px: Float, py: Float): KeyView? {
+            if (v is KeyView) return v
+            if (v !is ViewGroup) return null
+            for (i in v.childCount - 1 downTo 0) {
+                val c = v.getChildAt(i)
+                if (c.visibility != View.VISIBLE) continue
+                val cx = px + v.scrollX - c.left
+                val cy = py + v.scrollY - c.top
+                if (cx >= 0f && cx <= c.width && cy >= 0f && cy <= c.height) {
+                    find(c, cx, cy)?.let { return it }
+                }
+            }
+            return null
+        }
+        return find(this, x, y)
+    }
+
+    private fun clearAll() {
+        handler.removeCallbacks(recognizeRunnable)
+        strokes.clear()
+        current = null
+        recognized = false
+        candidateRow.removeAllViews()
+        strip.visibility = View.GONE
+        invalidate()
+    }
+
+    private fun beginStroke(x: Float, y: Float, t: Long) {
+        val s = mutableListOf(InkPoint(x, y, t))
+        strokes.add(s)
+        current = s
+    }
+
+    private fun addPoint(x: Float, y: Float, t: Long) {
+        current?.add(InkPoint(x, y, t))
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!isEnabled()) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                downT = ev.eventTime
+                writing = false
+                downOnLetter = false
+                downOnStrip = strip.visibility == View.VISIBLE && ev.y <= strip.bottom
+                if (downOnStrip) return false
+                if (recognized) clearAll()
+                val continuing = strokes.isNotEmpty() && (ev.eventTime - lastUpAt) < gapMs
+                if (continuing) {
+                    // next stroke of the same character, even a tiny dot
+                    handler.removeCallbacks(recognizeRunnable)
+                    writing = true
+                    return true
+                }
+                downOnLetter = keyUnder(ev.x, ev.y)?.def is KeyDef.Appearance.AltText
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (downOnLetter && !downOnStrip && !writing && ev.pointerCount == 1 &&
+                    hypot(ev.x - downX, ev.y - downY) > slop
+                ) {
+                    clearAll()
+                    beginStroke(downX, downY, downT)
+                    addPoint(ev.x, ev.y, ev.eventTime)
+                    writing = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    invalidate()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!writing) return super.onTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handler.removeCallbacks(recognizeRunnable)
+                beginStroke(ev.x, ev.y, ev.eventTime)
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until ev.historySize) {
+                    addPoint(ev.getHistoricalX(i), ev.getHistoricalY(i), ev.getHistoricalEventTime(i))
+                }
+                addPoint(ev.x, ev.y, ev.eventTime)
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                addPoint(ev.x, ev.y, ev.eventTime)
+                lastUpAt = ev.eventTime
+                current = null
+                writing = false
+                handler.postDelayed(recognizeRunnable, gapMs)
+                invalidate()
+            }
+        }
+        return true
+    }
+
+    private fun showStatus(message: String) {
+        candidateRow.removeAllViews()
+        candidateRow.addView(
+            TextView(context).apply {
+                text = message
+                textSize = 15f
+                setTextColor(theme.keyTextColor.toInt())
+                setPadding(dp(16), 0, dp(16), 0)
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+        )
+        strip.visibility = View.VISIBLE
+        bringChildToFront(strip)
+    }
+
+    private fun showCandidates(list: List<String>) {
+        candidateRow.removeAllViews()
+        for (c in list.take(12)) {
+            candidateRow.addView(
+                TextView(context).apply {
+                    text = c
+                    textSize = 24f
+                    gravity = Gravity.CENTER
+                    setTextColor(theme.keyTextColor.toInt())
+                    setPadding(dp(14), 0, dp(14), 0)
+                    isClickable = true
+                    setOnClickListener {
+                        commit(c)
+                        clearAll()
+                    }
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+            )
+        }
+        strip.scrollTo(0, 0)
+        strip.visibility = View.VISIBLE
+        bringChildToFront(strip)
+    }
+
+    private fun recognizeNow() {
+        if (strokes.isEmpty()) return
+        recognized = true
+        val snapshot = strokes.map { it.toList() }
+        recognizer.recognize(snapshot) { candidates, message ->
+            post {
+                if (!recognized) return@post
+                if (candidates != null && candidates.isNotEmpty()) {
+                    showCandidates(candidates)
+                } else {
+                    showStatus(message ?: "没有识别出来")
+                }
+            }
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        for (s in strokes) {
+            if (s.isEmpty()) continue
+            val path = Path()
+            path.moveTo(s[0].x, s[0].y)
+            if (s.size == 1) path.lineTo(s[0].x + 0.1f, s[0].y + 0.1f)
+            for (i in 1 until s.size) path.lineTo(s[i].x, s[i].y)
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(recognizeRunnable)
+        super.onDetachedFromWindow()
+    }
+}
