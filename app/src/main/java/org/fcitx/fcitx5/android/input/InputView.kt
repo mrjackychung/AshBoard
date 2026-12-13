@@ -99,35 +99,89 @@ class InputView(
 
     private val oneHandedListener = OneHandedMode.Listener { updateKeyboardSize() }
 
+    private val uiTheme: Theme = theme
+
+    private var oneHandedResizing = false
+
     private val oneHandedPanel = android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         gravity = android.view.Gravity.CENTER
         visibility = GONE
         setOnClickListener(placeholderOnClickListener)
-        val size = dp(40)
-        fun addBtn(icon: Int, desc: String, action: () -> Unit) {
-            addView(
-                ToolButton(context, icon, theme).apply {
-                    contentDescription = desc
-                    setOnClickListener { action() }
+    }
+
+    private fun panelLayoutParams() =
+        android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(2) }
+
+    private fun addPanelButton(icon: Int, desc: String, action: () -> Unit) {
+        oneHandedPanel.addView(
+            ToolButton(context, icon, uiTheme).apply {
+                contentDescription = desc
+                setOnClickListener { action() }
+            },
+            panelLayoutParams()
+        )
+    }
+
+    private fun toggleChineseVariant() {
+        fcitx.launchOnReady { api ->
+            fun find(list: Array<org.fcitx.fcitx5.android.core.Action>?): org.fcitx.fcitx5.android.core.Action? {
+                if (list == null) return null
+                for (a in list) {
+                    if (a.name == "chttrans") return a
+                    find(a.menu)?.let { return it }
+                }
+                return null
+            }
+            val action = find(api.statusAreaActionsCached)
+            if (action != null) api.activateAction(action.id)
+        }
+    }
+
+    private fun rebuildOneHandedPanel() {
+        oneHandedPanel.removeAllViews()
+        if (!oneHandedResizing) {
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
+                windowManager.attachWindow(ClipboardWindow())
+            }
+            oneHandedPanel.addView(
+                android.widget.TextView(context).apply {
+                    text = "简繁"
+                    textSize = 13f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(uiTheme.altKeyTextColor)
+                    contentDescription = "Simplified / Traditional"
+                    isClickable = true
+                    background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
+                        uiTheme.keyPressHighlightColor
+                    )
+                    setOnClickListener { toggleChineseVariant() }
                 },
-                android.widget.LinearLayout.LayoutParams(size, size).apply { topMargin = dp(2) }
+                panelLayoutParams()
             )
-        }
-        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
-            windowManager.attachWindow(ClipboardWindow())
-        }
-        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
-            OneHandedMode.swapSide()
-        }
-        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_baseline_plus_24, "Larger") {
-            OneHandedMode.grow()
-        }
-        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_baseline_remove_24, "Smaller") {
-            OneHandedMode.shrink()
-        }
-        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
-            OneHandedMode.exit()
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_tune_24, "Set size") {
+                oneHandedResizing = true
+                rebuildOneHandedPanel()
+            }
+        } else {
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_plus_24, "Larger") {
+                OneHandedMode.grow()
+            }
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_remove_24, "Smaller") {
+                OneHandedMode.shrink()
+            }
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
+                OneHandedMode.swapSide()
+            }
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
+                oneHandedResizing = false
+                OneHandedMode.exit()
+            }
+            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_check_24, "Done") {
+                oneHandedResizing = false
+                rebuildOneHandedPanel()
+            }
         }
     }
 
@@ -320,6 +374,7 @@ class InputView(
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         OneHandedMode.addListener(oneHandedListener)
+        rebuildOneHandedPanel()
     }
 
     private fun updateKeyboardSize() {
