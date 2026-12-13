@@ -1,0 +1,74 @@
+name: Build AshBoard
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y extra-cmake-modules gettext
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install CMake
+        run: sdkmanager --install "cmake;3.31.6"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing key
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_KEY_BASE64 }}
+          SECRET_PWD: ${{ secrets.SIGN_KEY_PWD }}
+          SECRET_ALIAS: ${{ secrets.SIGN_KEY_ALIAS }}
+        run: |
+          if [ -n "$SECRET_KEY" ]; then
+            echo "SIGN_KEY_BASE64=$SECRET_KEY" >> $GITHUB_ENV
+            echo "SIGN_KEY_PWD=$SECRET_PWD" >> $GITHUB_ENV
+            echo "SIGN_KEY_ALIAS=$SECRET_ALIAS" >> $GITHUB_ENV
+          else
+            echo "No signing secrets set: using a TEMPORARY key (updates will need uninstall)"
+            PW=$(openssl rand -hex 12)
+            keytool -genkeypair -keystore tmp.jks -alias ashboard -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=AshBoard"
+            echo "SIGN_KEY_BASE64=$(base64 -w0 tmp.jks)" >> $GITHUB_ENV
+            echo "SIGN_KEY_PWD=$PW" >> $GITHUB_ENV
+            echo "SIGN_KEY_ALIAS=ashboard" >> $GITHUB_ENV
+          fi
+
+      - name: Build release APK (arm64)
+        env:
+          BUILD_ABI: arm64-v8a
+          ASH_VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Collect APK
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          echo "Found: $APK"
+          cp "$APK" AshBoard-test-${{ github.run_number }}.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-${{ github.run_number }}
+          name: AshBoard 测试版 #${{ github.run_number }}
+          prerelease: true
+          files: AshBoard-test-${{ github.run_number }}.apk
