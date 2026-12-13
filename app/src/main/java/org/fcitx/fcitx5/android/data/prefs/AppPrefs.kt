@@ -39,6 +39,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val appLanguage = string("app_language", "")
         val oneHandedMode = int("one_handed_mode", 0)
         val oneHandedSide = int("one_handed_side", 2)
+        val oneHandedScale = int("one_handed_scale", 84)
     }
 
     inner class Advanced : ManagedPreferenceCategory(R.string.advanced, sharedPreferences) {

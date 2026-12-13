@@ -404,6 +404,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         // will be called in fcitx main thread
         private fun onFirstRun() {
             Timber.i("onFirstRun")
+            // preinstall Chinese: English keyboard + Pinyin
+            runCatching { setEnabledInputMethods(arrayOf("keyboard-us", "pinyin")) }
+                .onFailure { Timber.w(it, "failed to enable default pinyin") }
         }
 
         /**

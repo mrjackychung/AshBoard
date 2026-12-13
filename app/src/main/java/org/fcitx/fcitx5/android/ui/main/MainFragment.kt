@@ -73,8 +73,8 @@ class MainFragment : PaddingPreferenceFragment() {
                         isPersistent = false
                         title = "Language / 语言"
                         setIcon(R.drawable.ic_baseline_language_24)
-                        entries = arrayOf("跟随系统 / System", "中文", "English")
-                        entryValues = arrayOf("", "zh-CN", "en")
+                        entries = arrayOf("跟随系统 / System", "简体中文", "繁體中文", "English")
+                        entryValues = arrayOf("", "zh-CN", "zh-TW", "en")
                         value = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.appLanguage.getValue()
                         summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
                         setOnPreferenceChangeListener { _, newValue ->
@@ -83,6 +83,11 @@ class MainFragment : PaddingPreferenceFragment() {
                             androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
                                 androidx.core.os.LocaleListCompat.forLanguageTags(tag)
                             )
+                            android.widget.Toast.makeText(
+                                requireContext(),
+                                "完全关闭 AshBoard 后重新打开，输入法菜单也会切换语言 / Restart the app to apply everywhere",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                             true
                         }
                     }

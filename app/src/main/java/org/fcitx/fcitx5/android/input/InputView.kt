@@ -104,14 +104,14 @@ class InputView(
         gravity = android.view.Gravity.CENTER
         visibility = GONE
         setOnClickListener(placeholderOnClickListener)
-        val size = dp(48)
+        val size = dp(40)
         fun addBtn(icon: Int, desc: String, action: () -> Unit) {
             addView(
                 ToolButton(context, icon, theme).apply {
                     contentDescription = desc
                     setOnClickListener { action() }
                 },
-                android.widget.LinearLayout.LayoutParams(size, size).apply { topMargin = dp(10) }
+                android.widget.LinearLayout.LayoutParams(size, size).apply { topMargin = dp(2) }
             )
         }
         addBtn(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
@@ -119,6 +119,12 @@ class InputView(
         }
         addBtn(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
             OneHandedMode.swapSide()
+        }
+        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_baseline_plus_24, "Larger") {
+            OneHandedMode.grow()
+        }
+        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_baseline_remove_24, "Smaller") {
+            OneHandedMode.shrink()
         }
         addBtn(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
             OneHandedMode.exit()
@@ -317,8 +323,14 @@ class InputView(
     }
 
     private fun updateKeyboardSize() {
+        val oneHanded = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE &&
+            OneHandedMode.mode != OneHandedMode.OFF
         windowManager.view.updateLayoutParams {
-            height = keyboardHeightPx
+            height = if (oneHanded) {
+                (keyboardHeightPx * (0.5f + OneHandedMode.scale / 200f)).toInt()
+            } else {
+                keyboardHeightPx
+            }
         }
         bottomPaddingSpace.updateLayoutParams {
             height = keyboardBottomPaddingPx
@@ -329,7 +341,7 @@ class InputView(
         } else {
             OneHandedMode.mode
         }
-        val extra = if (mode == OneHandedMode.OFF) 0 else (resources.displayMetrics.widthPixels * 0.22f).toInt()
+        val extra = if (mode == OneHandedMode.OFF) 0 else maxOf(dp(44), resources.displayMetrics.widthPixels * (100 - OneHandedMode.scale) / 100)
         val leftPad = sidePadding + if (mode == OneHandedMode.RIGHT) extra else 0
         val rightPad = sidePadding + if (mode == OneHandedMode.LEFT) extra else 0
         if (leftPad == 0 && rightPad == 0) {
@@ -369,7 +381,7 @@ class InputView(
         } else {
             oneHandedPanel.visibility = GONE
         }
-        kawaiiBar.setClipboardQuickButtonVisible(extra == 0)
+        kawaiiBar.setOneHandedLayout(extra > 0)
         preedit.ui.root.setPadding(leftPad, 0, rightPad, 0)
         kawaiiBar.view.setPadding(leftPad, 0, rightPad, 0)
     }

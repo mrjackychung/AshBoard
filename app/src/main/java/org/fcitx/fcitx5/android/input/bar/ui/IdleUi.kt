@@ -81,8 +81,12 @@ class IdleUi(
         contentDescription = ctx.getString(R.string.clipboard)
     }
 
-    fun setClipboardQuickButtonVisible(visible: Boolean) {
-        clipboardQuickButton.visibility = if (visible) View.VISIBLE else View.GONE
+    /** in one-handed mode the buttons live in the side panel, so hide them in the bar */
+    fun setOneHandedLayout(on: Boolean) {
+        val v = if (on) View.GONE else View.VISIBLE
+        clipboardQuickButton.visibility = v
+        menuButton.visibility = v
+        hideKeyboardButton.visibility = v
     }
 
     val emptyBar = Space(ctx)

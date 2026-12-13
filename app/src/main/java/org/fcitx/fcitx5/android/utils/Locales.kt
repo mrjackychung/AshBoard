@@ -19,6 +19,14 @@ object Locales {
         private set
 
     fun onLocaleChange(configuration: Configuration) {
+        val forced = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.appLanguage.getValue()
+        if (forced.isNotEmpty()) {
+            val lang = forced.substringBefore('-')
+            languageWithCountry = forced.replace('-', '_')
+            language = lang
+            fcitxLocale = if (lang == "en") "en" else "${languageWithCountry}:${lang}"
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val locales = LinkedHashSet<String>()
             val localeList = configuration.locales

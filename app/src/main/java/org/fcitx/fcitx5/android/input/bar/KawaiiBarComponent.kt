@@ -261,8 +261,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         InputMethodUtil.switchInputMethod(service, id, subtype)
     }
 
-    fun setClipboardQuickButtonVisible(visible: Boolean) {
-        idleUi.setClipboardQuickButtonVisible(visible)
+    fun setOneHandedLayout(on: Boolean) {
+        idleUi.setOneHandedLayout(on)
     }
 
     private val idleUi: IdleUi by lazy {
