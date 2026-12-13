@@ -77,6 +77,14 @@ class IdleUi(
 
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
 
+    val clipboardQuickButton = ToolButton(ctx, R.drawable.ic_clipboard, theme).apply {
+        contentDescription = ctx.getString(R.string.clipboard)
+    }
+
+    fun setClipboardQuickButtonVisible(visible: Boolean) {
+        clipboardQuickButton.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     val emptyBar = Space(ctx)
 
     val buttonsUi = ButtonsBarUi(ctx, theme)
@@ -123,9 +131,13 @@ class IdleUi(
             endOfParent()
             centerVertically()
         })
+        add(clipboardQuickButton, lParams(size, size) {
+            before(hideKeyboardButton)
+            centerVertically()
+        })
         add(animator, lParams(matchConstraints, matchParent) {
             after(menuButton)
-            before(hideKeyboardButton)
+            before(clipboardQuickButton)
             centerVertically()
         })
     }

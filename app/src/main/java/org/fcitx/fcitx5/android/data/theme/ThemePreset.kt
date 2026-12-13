@@ -60,6 +60,58 @@ object ThemePreset {
         genericActiveForegroundColor = 0xffffffff
     )
 
+    val ClearLight = Theme.Builtin(
+        name = "ClearLight",
+        isDark = false,
+        backgroundColor = 0xffbcc3cf,
+        barColor = 0xffe9ecf1,
+        keyboardColor = 0xffbcc3cf,
+        keyBackgroundColor = 0xffffffff,
+        keyTextColor = 0xff111827,
+        candidateTextColor = 0xff111827,
+        candidateLabelColor = 0xff111827,
+        candidateCommentColor = 0xff5b6472,
+        altKeyBackgroundColor = 0xffa3acbb,
+        altKeyTextColor = 0xff1f2937,
+        accentKeyBackgroundColor = 0xff2f6fed,
+        accentKeyTextColor = 0xffffffff,
+        keyPressHighlightColor = 0x33000000,
+        keyShadowColor = 0xff7d8799,
+        popupBackgroundColor = 0xffffffff,
+        popupTextColor = 0xff111827,
+        spaceBarColor = 0xffffffff,
+        dividerColor = 0x33000000,
+        clipboardEntryColor = 0xffffffff,
+        genericActiveBackgroundColor = 0xff2f6fed,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
+    val ClearDark = Theme.Builtin(
+        name = "ClearDark",
+        isDark = true,
+        backgroundColor = 0xff0d1015,
+        barColor = 0xff1b2028,
+        keyboardColor = 0xff0d1015,
+        keyBackgroundColor = 0xff3a414d,
+        keyTextColor = 0xfff3f4f6,
+        candidateTextColor = 0xfff3f4f6,
+        candidateLabelColor = 0xfff3f4f6,
+        candidateCommentColor = 0xff9aa3b2,
+        altKeyBackgroundColor = 0xff222831,
+        altKeyTextColor = 0xffd1d5db,
+        accentKeyBackgroundColor = 0xff4f8cff,
+        accentKeyTextColor = 0xffffffff,
+        keyPressHighlightColor = 0x33ffffff,
+        keyShadowColor = 0xff000000,
+        popupBackgroundColor = 0xff3a414d,
+        popupTextColor = 0xfff3f4f6,
+        spaceBarColor = 0xff3a414d,
+        dividerColor = 0x33ffffff,
+        clipboardEntryColor = 0xff3a414d,
+        genericActiveBackgroundColor = 0xff4f8cff,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
     val PixelLight = Theme.Builtin(
         name = "PixelLight",
         isDark = false,

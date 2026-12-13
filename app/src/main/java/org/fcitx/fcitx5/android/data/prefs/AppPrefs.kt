@@ -36,6 +36,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val pid = int("pid", 0)
         val editorInfoInspector = bool("editor_info_inspector", false)
         val needNotifications = bool("need_notifications", true)
+        val appLanguage = string("app_language", "")
+        val oneHandedMode = int("one_handed_mode", 0)
+        val oneHandedSide = int("one_handed_side", 2)
     }
 
     inner class Advanced : ManagedPreferenceCategory(R.string.advanced, sharedPreferences) {

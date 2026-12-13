@@ -65,6 +65,8 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.imageDrawable
+import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+import org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow
 import timber.log.Timber
 
 @SuppressLint("ViewConstructor")
@@ -93,6 +95,34 @@ class InputView(
         // height as keyboardBottomPadding
         // bottomMargin as WindowInsets (Navigation Bar) offset
         setOnClickListener(placeholderOnClickListener)
+    }
+
+    private val oneHandedListener = OneHandedMode.Listener { updateKeyboardSize() }
+
+    private val oneHandedPanel = android.widget.LinearLayout(context).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        gravity = android.view.Gravity.CENTER
+        visibility = GONE
+        setOnClickListener(placeholderOnClickListener)
+        val size = dp(48)
+        fun addBtn(icon: Int, desc: String, action: () -> Unit) {
+            addView(
+                ToolButton(context, icon, theme).apply {
+                    contentDescription = desc
+                    setOnClickListener { action() }
+                },
+                android.widget.LinearLayout.LayoutParams(size, size).apply { topMargin = dp(10) }
+            )
+        }
+        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
+            windowManager.attachWindow(ClipboardWindow())
+        }
+        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
+            OneHandedMode.swapSide()
+        }
+        addBtn(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
+            OneHandedMode.exit()
+        }
     }
 
     private val scope = DynamicScope()
@@ -259,6 +289,11 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
                 bottomOfParent()
             })
+            add(oneHandedPanel, lParams(dp(1), 0) {
+                below(kawaiiBar.view)
+                bottomOfParent()
+                endOfParent()
+            })
         }
 
         updateKeyboardSize()
@@ -278,6 +313,7 @@ class InputView(
 
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
+        OneHandedMode.addListener(oneHandedListener)
     }
 
     private fun updateKeyboardSize() {
@@ -288,7 +324,15 @@ class InputView(
             height = keyboardBottomPaddingPx
         }
         val sidePadding = keyboardSidePaddingPx
-        if (sidePadding == 0) {
+        val mode = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            OneHandedMode.OFF
+        } else {
+            OneHandedMode.mode
+        }
+        val extra = if (mode == OneHandedMode.OFF) 0 else (resources.displayMetrics.widthPixels * 0.22f).toInt()
+        val leftPad = sidePadding + if (mode == OneHandedMode.RIGHT) extra else 0
+        val rightPad = sidePadding + if (mode == OneHandedMode.LEFT) extra else 0
+        if (leftPad == 0 && rightPad == 0) {
             // hide side padding space views when unnecessary
             leftPaddingSpace.visibility = GONE
             rightPaddingSpace.visibility = GONE
@@ -302,10 +346,10 @@ class InputView(
             leftPaddingSpace.visibility = VISIBLE
             rightPaddingSpace.visibility = VISIBLE
             leftPaddingSpace.updateLayoutParams {
-                width = sidePadding
+                width = leftPad
             }
             rightPaddingSpace.updateLayoutParams {
-                width = sidePadding
+                width = rightPad
             }
             windowManager.view.updateLayoutParams<LayoutParams> {
                 startToStart = unset
@@ -314,8 +358,20 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
             }
         }
-        preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
-        kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
+        if (extra > 0) {
+            oneHandedPanel.visibility = VISIBLE
+            oneHandedPanel.updateLayoutParams<LayoutParams> {
+                width = extra
+                startToStart = unset
+                endToEnd = unset
+                if (mode == OneHandedMode.LEFT) endOfParent() else startOfParent()
+            }
+        } else {
+            oneHandedPanel.visibility = GONE
+        }
+        kawaiiBar.setClipboardQuickButtonVisible(extra == 0)
+        preedit.ui.root.setPadding(leftPad, 0, rightPad, 0)
+        kawaiiBar.view.setPadding(leftPad, 0, rightPad, 0)
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -383,6 +439,7 @@ class InputView(
     }
 
     override fun onDetachedFromWindow() {
+        OneHandedMode.removeListener(oneHandedListener)
         advancedPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         // clear DynamicScope, implies that InputView should not be attached again after detached.

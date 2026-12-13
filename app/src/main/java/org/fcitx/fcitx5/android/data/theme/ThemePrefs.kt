@@ -34,10 +34,10 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         return pref
     }
 
-    val keyBorder = switch(R.string.key_border, "key_border", false)
+    val keyBorder = switch(R.string.key_border, "key_border", true)
 
     val keyBorderStroke = switch(
-        R.string.key_border_stroke, "key_border_stroke", false,
+        R.string.key_border_stroke, "key_border_stroke", true,
         enableUiOn = { keyBorder.getValue() }
     )
 
@@ -143,7 +143,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val lightModeTheme = themePreference(
         R.string.light_mode_theme,
         "light_mode_theme",
-        if (BuildConfig.DEBUG) ThemePreset.MaterialLight else ThemePreset.PixelLight,
+        ThemePreset.ClearLight,
         enableUiOn = {
             followSystemDayNightTheme.getValue()
         })
@@ -151,7 +151,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val darkModeTheme = themePreference(
         R.string.dark_mode_theme,
         "dark_mode_theme",
-        if (BuildConfig.DEBUG) ThemePreset.MaterialDark else ThemePreset.PixelDark,
+        ThemePreset.ClearDark,
         enableUiOn = {
             followSystemDayNightTheme.getValue()
         })

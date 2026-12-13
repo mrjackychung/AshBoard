@@ -66,6 +66,28 @@ class MainFragment : PaddingPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
+            addCategory("AshBoard") {
+                addPreference(
+                    androidx.preference.ListPreference(requireContext()).apply {
+                        key = "ash_language_ui"
+                        isPersistent = false
+                        title = "Language / 语言"
+                        setIcon(R.drawable.ic_baseline_language_24)
+                        entries = arrayOf("跟随系统 / System", "中文", "English")
+                        entryValues = arrayOf("", "zh-CN", "en")
+                        value = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.appLanguage.getValue()
+                        summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            val tag = newValue as String
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.appLanguage.setValue(tag)
+                            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                                androidx.core.os.LocaleListCompat.forLanguageTags(tag)
+                            )
+                            true
+                        }
+                    }
+                )
+            }
             addCategory("Fcitx") {
                 addDestinationPreference(
                     R.string.global_options,
