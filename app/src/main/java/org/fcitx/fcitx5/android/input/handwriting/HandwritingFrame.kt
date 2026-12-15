@@ -116,7 +116,23 @@ class HandwritingFrame(
         current?.add(InkPoint(x, y, t))
     }
 
+    private fun fail(t: Throwable) {
+        timber.log.Timber.e(t, "handwriting error")
+        writing = false
+        current = null
+        showStatus("手写错误：${t.javaClass.simpleName}: ${t.message}")
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        return try {
+            interceptImpl(ev)
+        } catch (t: Throwable) {
+            fail(t)
+            false
+        }
+    }
+
+    private fun interceptImpl(ev: MotionEvent): Boolean {
         if (!isEnabled()) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -157,6 +173,15 @@ class HandwritingFrame(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        return try {
+            touchImpl(ev)
+        } catch (t: Throwable) {
+            fail(t)
+            true
+        }
+    }
+
+    private fun touchImpl(ev: MotionEvent): Boolean {
         if (!writing) return super.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -223,6 +248,14 @@ class HandwritingFrame(
     }
 
     private fun recognizeNow() {
+        try {
+            recognizeImpl()
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun recognizeImpl() {
         if (strokes.isEmpty()) return
         recognized = true
         val snapshot = strokes.map { it.toList() }

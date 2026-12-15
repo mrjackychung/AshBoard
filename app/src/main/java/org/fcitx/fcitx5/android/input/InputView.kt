@@ -106,7 +106,7 @@ class InputView(
     private val handwritingFrame = HandwritingFrame(
         context,
         theme,
-        InkRecognizerHelper { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
+        InkRecognizerHelper(context) { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
         { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue() },
         { text -> service.commitText(text) }
     )

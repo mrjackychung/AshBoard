@@ -1,6 +1,8 @@
 package org.fcitx.fcitx5.android.input.handwriting
 
+import android.content.Context
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.sdkinternal.MlKitContext
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognition
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognitionModel
@@ -17,7 +19,10 @@ data class InkPoint(val x: Float, val y: Float, val t: Long)
  * The recognizer is intentionally behind this class so it can be swapped for an offline
  * open-source engine (e.g. Zinnia) later.
  */
-class InkRecognizerHelper(private val modelTag: () -> String) {
+class InkRecognizerHelper(
+    private val context: Context,
+    private val modelTag: () -> String
+) {
 
     private var currentTag: String? = null
     private var model: DigitalInkRecognitionModel? = null
@@ -52,6 +57,16 @@ class InkRecognizerHelper(private val modelTag: () -> String) {
      * @param onResult candidates (best first) or null, plus an optional message to show the user
      */
     fun recognize(strokes: List<List<InkPoint>>, onResult: (List<String>?, String?) -> Unit) {
+        try {
+            recognizeUnsafe(strokes, onResult)
+        } catch (t: Throwable) {
+            Timber.e(t, "handwriting engine error")
+            onResult(null, "手写引擎错误：${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun recognizeUnsafe(strokes: List<List<InkPoint>>, onResult: (List<String>?, String?) -> Unit) {
+        MlKitContext.initializeIfNeeded(context.applicationContext)
         if (!setup()) {
             onResult(null, "找不到手写识别模型")
             return
@@ -98,21 +113,36 @@ class InkRecognizerHelper(private val modelTag: () -> String) {
         strokes: List<List<InkPoint>>,
         onResult: (List<String>?, String?) -> Unit
     ) {
-        val ink = Ink.builder().apply {
+        val ink = try {
+            buildInk(strokes)
+        } catch (t: Throwable) {
+            Timber.e(t, "build ink failed")
+            onResult(null, "笔迹数据错误：${t.javaClass.simpleName}: ${t.message}")
+            return
+        }
+        try {
+            r.recognize(ink)
+                .addOnSuccessListener { result ->
+                    val list = result.candidates.map { it.text }.filter { it.isNotEmpty() }
+                    onResult(list, if (list.isEmpty()) "没有识别出来" else null)
+                }
+                .addOnFailureListener { e ->
+                    Timber.w(e, "ink recognition failed")
+                    onResult(null, "识别失败：${e.javaClass.simpleName}: ${e.message}")
+                }
+        } catch (t: Throwable) {
+            Timber.e(t, "recognize threw")
+            onResult(null, "手写引擎错误：${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun buildInk(strokes: List<List<InkPoint>>): Ink {
+        return Ink.builder().apply {
             strokes.forEach { s ->
                 addStroke(Ink.Stroke.builder().apply {
                     s.forEach { addPoint(Ink.Point.create(it.x, it.y, it.t)) }
                 }.build())
             }
         }.build()
-        r.recognize(ink)
-            .addOnSuccessListener { result ->
-                val list = result.candidates.map { it.text }.filter { it.isNotEmpty() }
-                onResult(list, if (list.isEmpty()) "没有识别出来" else null)
-            }
-            .addOnFailureListener { e ->
-                Timber.w(e, "ink recognition failed")
-                onResult(null, "识别失败")
-            }
     }
 }
