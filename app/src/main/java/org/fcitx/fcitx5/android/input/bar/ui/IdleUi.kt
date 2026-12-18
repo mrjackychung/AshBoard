@@ -77,6 +77,14 @@ class IdleUi(
 
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
 
+    val handwritingToggleButton = ToolButton(ctx, R.drawable.ic_edit_pen, theme).apply {
+        contentDescription = "Handwriting on/off"
+    }
+
+    fun setHandwritingState(on: Boolean) {
+        handwritingToggleButton.alpha = if (on) 1f else 0.35f
+    }
+
     val clipboardQuickButton = ToolButton(ctx, R.drawable.ic_clipboard, theme).apply {
         contentDescription = ctx.getString(R.string.clipboard)
     }
@@ -85,6 +93,7 @@ class IdleUi(
     fun setOneHandedLayout(on: Boolean) {
         val v = if (on) View.GONE else View.VISIBLE
         clipboardQuickButton.visibility = v
+        handwritingToggleButton.visibility = v
         menuButton.visibility = v
         hideKeyboardButton.visibility = v
     }
@@ -139,9 +148,13 @@ class IdleUi(
             before(hideKeyboardButton)
             centerVertically()
         })
+        add(handwritingToggleButton, lParams(size, size) {
+            before(clipboardQuickButton)
+            centerVertically()
+        })
         add(animator, lParams(matchConstraints, matchParent) {
             after(menuButton)
-            before(clipboardQuickButton)
+            before(handwritingToggleButton)
             centerVertically()
         })
     }

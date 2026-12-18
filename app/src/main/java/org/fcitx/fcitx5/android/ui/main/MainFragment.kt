@@ -93,6 +93,20 @@ class MainFragment : PaddingPreferenceFragment() {
                     }
                 )
             }
+            addCategory("AshBoard 单手模式 / One-handed") {
+                addPreference(
+                    androidx.preference.Preference(requireContext()).apply {
+                        key = "ash_panel_buttons_ui"
+                        isPersistent = false
+                        title = "侧边栏按键"
+                        summary = "选择单手模式侧边栏显示哪些按键，并调整顺序"
+                        setOnPreferenceClickListener {
+                            PanelEditorDialog.show(requireContext())
+                            true
+                        }
+                    }
+                )
+            }
             addCategory("AshBoard 手写 / Handwriting") {
                 addPreference(
                     androidx.preference.SwitchPreferenceCompat(requireContext()).apply {

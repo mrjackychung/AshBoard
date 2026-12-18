@@ -119,18 +119,30 @@ class InputView(
         }
     ).apply { id = android.view.View.generateViewId() }
 
-    private val oneHandedPanel = android.widget.LinearLayout(context).apply {
+    private val oneHandedList = android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         gravity = android.view.Gravity.CENTER
+    }
+
+    private val oneHandedPanel = android.widget.ScrollView(context).apply {
         visibility = GONE
+        isVerticalScrollBarEnabled = false
+        isFillViewport = true
         setOnClickListener(placeholderOnClickListener)
+        addView(
+            oneHandedList,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
     }
 
     private fun panelLayoutParams() =
         android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(2) }
 
     private fun addPanelButton(icon: Int, desc: String, action: () -> Unit) {
-        oneHandedPanel.addView(
+        oneHandedList.addView(
             ToolButton(context, icon, uiTheme).apply {
                 contentDescription = desc
                 setOnClickListener { action() }
@@ -154,35 +166,73 @@ class InputView(
         }
     }
 
+    private var panelConfig = ""
+
+    private fun handwritingOn(): Boolean = try {
+        org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
+    } catch (_: Throwable) {
+        true
+    }
+
+    private fun performPanelAction(id: String) {
+        when (id) {
+            "clipboard" -> windowManager.attachWindow(ClipboardWindow())
+            "hanhant" -> toggleChineseVariant()
+            "resize" -> showResizeOverlay()
+            "swap" -> OneHandedMode.swapSide()
+            "full" -> OneHandedMode.exit()
+            "cursor" -> windowManager.attachWindow(
+                org.fcitx.fcitx5.android.input.editing.TextEditingWindow()
+            )
+            "undo" -> service.sendCombinationKeyEvents(android.view.KeyEvent.KEYCODE_Z, ctrl = true)
+            "redo" -> service.sendCombinationKeyEvents(
+                android.view.KeyEvent.KEYCODE_Z, ctrl = true, shift = true
+            )
+            "handwriting" -> {
+                val p = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal
+                p.keyboardHandwriting.setValue(!p.keyboardHandwriting.getValue())
+                kawaiiBar.refreshHandwritingButton()
+                rebuildOneHandedPanel()
+            }
+            "more" -> windowManager.attachWindow(
+                org.fcitx.fcitx5.android.input.status.StatusAreaWindow()
+            )
+            "hide" -> service.requestHideSelf(0)
+        }
+    }
+
     private fun rebuildOneHandedPanel() {
-        oneHandedPanel.removeAllViews()
-        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
-            windowManager.attachWindow(ClipboardWindow())
-        }
-        oneHandedPanel.addView(
-            android.widget.TextView(context).apply {
-                text = "简繁"
-                textSize = 13f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                gravity = android.view.Gravity.CENTER
-                setTextColor(uiTheme.altKeyTextColor)
-                contentDescription = "Simplified / Traditional"
-                isClickable = true
-                background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
-                    uiTheme.keyPressHighlightColor
+        panelConfig = PanelActions.stored()
+        oneHandedList.removeAllViews()
+        for (id in PanelActions.enabledIds()) {
+            val action = PanelActions.byId(id) ?: continue
+            if (action.icon == 0) {
+                oneHandedList.addView(
+                    android.widget.TextView(context).apply {
+                        text = "简繁"
+                        textSize = 13f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        gravity = android.view.Gravity.CENTER
+                        setTextColor(uiTheme.altKeyTextColor)
+                        contentDescription = action.label
+                        isClickable = true
+                        background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
+                            uiTheme.keyPressHighlightColor
+                        )
+                        setOnClickListener { performPanelAction(id) }
+                    },
+                    panelLayoutParams()
                 )
-                setOnClickListener { toggleChineseVariant() }
-            },
-            panelLayoutParams()
-        )
-        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_tune_24, "Resize") {
-            showResizeOverlay()
-        }
-        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
-            OneHandedMode.swapSide()
-        }
-        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
-            OneHandedMode.exit()
+            } else {
+                oneHandedList.addView(
+                    ToolButton(context, action.icon, uiTheme).apply {
+                        contentDescription = action.label
+                        if (id == "handwriting") alpha = if (handwritingOn()) 1f else 0.35f
+                        setOnClickListener { performPanelAction(id) }
+                    },
+                    panelLayoutParams()
+                )
+            }
         }
     }
 
@@ -462,7 +512,9 @@ class InputView(
         } else {
             oneHandedPanel.visibility = GONE
         }
-        kawaiiBar.setOneHandedLayout(panelOn)
+        if (PanelActions.stored() != panelConfig) rebuildOneHandedPanel()
+        kawaiiBar.setOneHandedLayout(panelOn, PanelActions.enabledIds().toSet())
+        kawaiiBar.refreshHandwritingButton()
         preedit.ui.root.setPadding(leftPad, 0, rightPad, 0)
         kawaiiBar.view.setPadding(leftPad, 0, rightPad, 0)
     }
@@ -478,6 +530,7 @@ class InputView(
      * called when [InputView] is about to show, or restart
      */
     fun startInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean = false) {
+        updateKeyboardSize()
         broadcaster.onStartInput(info, capFlags)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
         if (focusChangeResetKeyboard || !restarting) {

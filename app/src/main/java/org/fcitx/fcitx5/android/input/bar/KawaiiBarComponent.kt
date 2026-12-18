@@ -261,8 +261,29 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         InputMethodUtil.switchInputMethod(service, id, subtype)
     }
 
-    fun setOneHandedLayout(on: Boolean) {
+    private fun handwritingEnabled(): Boolean = try {
+        org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
+    } catch (_: Throwable) {
+        true
+    }
+
+    fun refreshHandwritingButton() {
+        idleUi.setHandwritingState(handwritingEnabled())
+    }
+
+    /** hide toolbar buttons that already live in the side panel */
+    fun setOneHandedLayout(on: Boolean, panelIds: Set<String> = emptySet()) {
         idleUi.setOneHandedLayout(on)
+        buttonsUi.apply {
+            fun vis(id: String) = if (on && id in panelIds) android.view.View.GONE else android.view.View.VISIBLE
+            clipboardButton.visibility = vis("clipboard")
+            cursorMoveButton.visibility = vis("cursor")
+            undoButton.visibility = vis("undo")
+            redoButton.visibility = vis("redo")
+            resizeButton.visibility = vis("resize")
+            moreButton.visibility = vis("more")
+            oneHandedButton.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
+        }
     }
 
     private val idleUi: IdleUi by lazy {
@@ -289,6 +310,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             }
             clipboardQuickButton.setOnClickListener {
                 windowManager.attachWindow(ClipboardWindow())
+            }
+            setHandwritingState(handwritingEnabled())
+            handwritingToggleButton.setOnClickListener {
+                val prefs = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal
+                prefs.keyboardHandwriting.setValue(!prefs.keyboardHandwriting.getValue())
+                setHandwritingState(prefs.keyboardHandwriting.getValue())
             }
             hideKeyboardButton.apply {
                 setOnClickListener(hideKeyboardCallback)
