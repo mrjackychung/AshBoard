@@ -281,6 +281,10 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         @JvmStatic
         external fun resetInputContext()
 
+        /** best sentence for the given pinyin letters, as "text\tscore" (empty on failure) */
+        @JvmStatic
+        external fun queryPinyin(letters: String): String
+
         @JvmStatic
         external fun repositionCursor(position: Int)
 

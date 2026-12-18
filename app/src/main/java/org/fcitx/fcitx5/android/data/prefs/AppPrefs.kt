@@ -41,6 +41,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val oneHandedSide = int("one_handed_side", 2)
         val oneHandedScale = int("one_handed_scale", 84)
         val keyboardHandwriting = bool("keyboard_handwriting", true)
+        val typoAssist = bool("typo_assist", true)
+        val learnTouchHabit = bool("learn_touch_habit", true)
+        val touchBiasX = int("touch_bias_x", 0)
+        val touchBiasY = int("touch_bias_y", 0)
         val handwritingModel = string("handwriting_model", "zh-Hant-TW")
     }
 

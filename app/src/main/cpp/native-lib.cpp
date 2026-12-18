@@ -34,6 +34,13 @@
 #include <clipboard_public.h>
 
 #include <libime/pinyin/pinyindictionary.h>
+#include <libime/pinyin/pinyincontext.h>
+#include <libime/pinyin/pinyinime.h>
+#include <libime/core/languagemodel.h>
+#include <libime/core/lattice.h>
+#include <libime/core/userlanguagemodel.h>
+#include <mutex>
+#include <unistd.h>
 #include <libime/table/tablebaseddictionary.h>
 
 #include <boost/iostreams/device/file_descriptor.hpp>
@@ -1152,6 +1159,67 @@ Java_org_fcitx_fcitx5_android_core_Key_create(JNIEnv *env, jclass clazz, jint sy
             *JString(env, key.toString(fcitx::KeyStringFormat::Portable)),
             *JString(env, key.toString(fcitx::KeyStringFormat::Localized))
     );
+}
+
+namespace {
+std::mutex g_queryMutex;
+std::unique_ptr<libime::PinyinIME> g_queryIme;
+bool g_queryFailed = false;
+
+libime::PinyinIME *queryIme() {
+    if (g_queryIme || g_queryFailed) return g_queryIme.get();
+    try {
+        auto ime = std::make_unique<libime::PinyinIME>(
+                std::make_unique<libime::PinyinDictionary>(),
+                std::make_unique<libime::UserLanguageModel>(
+                        libime::DefaultLanguageModelResolver::instance()
+                                .languageModelFileForLanguage("zh_CN")));
+        const char *dirs = getenv("LIBIME_MODEL_DIRS");
+        std::string all = dirs ? dirs : "";
+        bool loaded = false;
+        size_t pos = 0;
+        while (pos <= all.size() && !loaded) {
+            size_t end = all.find(':', pos);
+            if (end == std::string::npos) end = all.size();
+            std::string path = all.substr(pos, end - pos) + "/sc.dict";
+            if (access(path.c_str(), R_OK) == 0) {
+                ime->dict()->load(libime::PinyinDictionary::SystemDict, path.c_str(),
+                                  libime::PinyinDictFormat::Binary);
+                loaded = true;
+            }
+            pos = end + 1;
+        }
+        if (!loaded) {
+            g_queryFailed = true;
+            return nullptr;
+        }
+        g_queryIme = std::move(ime);
+    } catch (...) {
+        g_queryFailed = true;
+    }
+    return g_queryIme.get();
+}
+} // namespace
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_org_fcitx_fcitx5_android_core_Fcitx_queryPinyin(JNIEnv *env, jclass clazz, jstring letters) {
+    std::lock_guard<std::mutex> lock(g_queryMutex);
+    try {
+        auto *ime = queryIme();
+        if (!ime) return env->NewStringUTF("");
+        const char *chars = env->GetStringUTFChars(letters, nullptr);
+        std::string input(chars ? chars : "");
+        if (chars) env->ReleaseStringUTFChars(letters, chars);
+        libime::PinyinContext ctx(ime);
+        ctx.type(input);
+        const auto &c = ctx.candidates();
+        if (c.empty()) return env->NewStringUTF("");
+        std::string out = c[0].toString() + "\t" + std::to_string(c[0].score());
+        return env->NewStringUTF(out.c_str());
+    } catch (...) {
+        return env->NewStringUTF("");
+    }
 }
 
 extern "C"

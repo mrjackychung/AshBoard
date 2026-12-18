@@ -500,6 +500,9 @@ class InputView(
             }
             is FcitxEvent.InputPanelEvent -> {
                 preeditEmptyState.updatePreeditEmptyState(preedit = it.data.preedit)
+                org.fcitx.fcitx5.android.input.typo.TypoAssist.onPreedit(
+                    it.data.preedit.strings.joinToString("")
+                )
                 broadcaster.onInputPanelUpdate(it.data)
             }
             is FcitxEvent.IMChangeEvent -> {
@@ -511,6 +514,12 @@ class InputView(
             }
             else -> {}
         }
+    }
+
+    /** commit a "did you mean" suggestion, replacing the current pinyin preedit */
+    fun commitSuggestion(text: String) {
+        fcitx.launchOnReady { it.sendKey("Escape") }
+        service.commitText(text)
     }
 
     fun updateSelection(start: Int, end: Int) {

@@ -123,6 +123,47 @@ class MainFragment : PaddingPreferenceFragment() {
                     }
                 )
             }
+            addCategory("AshBoard 打字 / Typing") {
+                addPreference(
+                    androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
+                        key = "ash_typo_assist_ui"
+                        isPersistent = false
+                        title = "触摸纠错建议"
+                        summary = "根据按键落点，在候选栏提示「可能想打」的词（带 ≈ 标记）"
+                        isChecked = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.typoAssist.getValue()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.typoAssist.setValue(newValue as Boolean)
+                            true
+                        }
+                    }
+                )
+                addPreference(
+                    androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
+                        key = "ash_learn_touch_ui"
+                        isPersistent = false
+                        title = "学习我的打字习惯"
+                        summary = "自动记住你手指偏左/偏下的习惯，校正按键判定（只存在本机）"
+                        isChecked = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.learnTouchHabit.getValue()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.learnTouchHabit.setValue(newValue as Boolean)
+                            true
+                        }
+                    }
+                )
+                addPreference(
+                    androidx.preference.Preference(requireContext()).apply {
+                        key = "ash_reset_touch_ui"
+                        isPersistent = false
+                        title = "重置打字习惯"
+                        summary = "清除已学到的按键偏移"
+                        setOnPreferenceClickListener {
+                            org.fcitx.fcitx5.android.input.typo.TouchBias.reset()
+                            android.widget.Toast.makeText(requireContext(), "已重置", android.widget.Toast.LENGTH_SHORT).show()
+                            true
+                        }
+                    }
+                )
+            }
             addCategory("Fcitx") {
                 addDestinationPreference(
                     R.string.global_options,

@@ -84,6 +84,27 @@ class HorizontalCandidateComponent :
         )
     }
 
+    private var lastData: FcitxEvent.CandidateListEvent.Data? = null
+    private var suggestions: List<String> = emptyList()
+    private var synthStart = 0
+    private var synthCount = 0
+
+    init {
+        org.fcitx.fcitx5.android.input.typo.TypoAssist.listener =
+            org.fcitx.fcitx5.android.input.typo.TypoAssist.Listener { list ->
+                suggestions = list
+                lastData?.let { render(it) }
+            }
+    }
+
+    /** maps adapter position to the real candidate index, or -1 for a synthetic suggestion */
+    private fun realIndex(position: Int): Int = when {
+        synthCount == 0 -> position
+        position < synthStart -> position
+        position < synthStart + synthCount -> -1
+        else -> position - synthCount
+    }
+
     val adapter: HorizontalCandidateViewAdapter by lazy {
         object : HorizontalCandidateViewAdapter(theme) {
             override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
@@ -93,10 +114,18 @@ class HorizontalCandidateComponent :
                     flexGrow = layoutFlexGrow
                 }
                 holder.itemView.setOnClickListener {
-                    fcitx.launchOnReady { it.select(holder.idx) }
+                    val real = realIndex(holder.idx)
+                    if (real < 0) {
+                        inputView.commitSuggestion(holder.candidate.text)
+                    } else {
+                        fcitx.launchOnReady { it.select(real) }
+                    }
                 }
                 holder.itemView.setOnLongClickListener {
-                    inputView.showCandidateActionMenu(holder.idx, holder.candidate.text, holder.ui.root)
+                    val real = realIndex(holder.idx)
+                    if (real >= 0) {
+                        inputView.showCandidateActionMenu(real, holder.candidate.text, holder.ui.root)
+                    }
                     true
                 }
             }
@@ -167,8 +196,26 @@ class HorizontalCandidateComponent :
     }
 
     override fun onCandidateUpdate(data: FcitxEvent.CandidateListEvent.Data) {
-        val candidates = data.candidates
-        val total = data.total
+        lastData = data
+        render(data)
+    }
+
+    private fun render(data: FcitxEvent.CandidateListEvent.Data) {
+        var candidates = data.candidates
+        var total = data.total
+        synthStart = 0
+        synthCount = 0
+        if (candidates.isNotEmpty() && suggestions.isNotEmpty()) {
+            val extra = suggestions
+                .filter { s -> candidates.none { it.text == s } }
+                .map { org.fcitx.fcitx5.android.core.CandidateWord("", it, "≈") }
+            if (extra.isNotEmpty()) {
+                synthStart = 1
+                synthCount = extra.size
+                candidates = (listOf(candidates[0]) + extra + candidates.drop(1)).toTypedArray()
+                if (total >= 0) total += extra.size
+            }
+        }
         val maxSpanCount = maxSpanCountPref.getValue()
         when (fillStyle) {
             NeverFillWidth -> {

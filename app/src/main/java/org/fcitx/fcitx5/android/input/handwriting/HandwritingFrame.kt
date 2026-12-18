@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.handwriting
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Handler
@@ -18,6 +19,9 @@ import android.widget.TextView
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
+import org.fcitx.fcitx5.android.input.typo.Tap
+import org.fcitx.fcitx5.android.input.typo.TouchBias
+import org.fcitx.fcitx5.android.input.typo.TypoAssist
 import splitties.dimensions.dp
 import kotlin.math.hypot
 
@@ -76,6 +80,77 @@ class HandwritingFrame(
     init {
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, dp(46)).apply { gravity = Gravity.TOP })
         setWillNotDraw(false)
+    }
+
+    private var shifted = false
+    private var shiftX = 0f
+    private var shiftY = 0f
+    private var tapKey: KeyView? = null
+    private var tapDownX = 0f
+    private var tapDownY = 0f
+    private var tapMoved = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val biasOn = TouchBias.enabled()
+        if (!biasOn && !TypoAssist.enabled()) {
+            shifted = false
+            return super.dispatchTouchEvent(ev)
+        }
+        try {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    tapKey = null
+                    tapMoved = false
+                    val b = if (biasOn) TouchBias.current() else Pair(0f, 0f)
+                    shiftX = b.first
+                    shiftY = b.second
+                    val k = keyUnder(ev.x - shiftX, ev.y - shiftY)
+                    if (k != null && k.def is KeyDef.Appearance.AltText) {
+                        tapKey = k
+                        tapDownX = ev.x
+                        tapDownY = ev.y
+                    }
+                    shifted = tapKey != null && (shiftX != 0f || shiftY != 0f)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (tapKey != null && hypot(ev.x - tapDownX, ev.y - tapDownY) > slop) tapMoved = true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (tapKey != null && !tapMoved && !writing) recordTap(biasOn)
+                }
+            }
+        } catch (t: Throwable) {
+            timber.log.Timber.w(t, "touch assist error")
+        }
+        if (!shifted) return super.dispatchTouchEvent(ev)
+        val copy = MotionEvent.obtain(ev)
+        copy.offsetLocation(-shiftX, -shiftY)
+        val handled = super.dispatchTouchEvent(copy)
+        copy.recycle()
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) shifted = false
+        return handled
+    }
+
+    private fun recordTap(learn: Boolean) {
+        val k = tapKey ?: return
+        val def = k.def as? KeyDef.Appearance.AltText ?: return
+        val letter = def.displayText.lowercase().singleOrNull() ?: return
+        if (letter !in 'a'..'z' || k.width == 0 || k.height == 0) return
+        val r = Rect(0, 0, k.width, k.height)
+        offsetDescendantRectToMyCoords(k, r)
+        val cx = (r.left + r.right) / 2f
+        val cy = (r.top + r.bottom) / 2f
+        val rawDx = tapDownX - cx
+        val rawDy = tapDownY - cy
+        // position after bias correction is the best estimate of intent
+        val dx = (tapDownX - shiftX) - cx
+        val dy = (tapDownY - shiftY) - cy
+        if (TypoAssist.enabled()) {
+            TypoAssist.recordTap(Tap(letter, dx / k.width, dy / k.height))
+        }
+        if (learn && kotlin.math.abs(rawDx) < k.width * 0.6f && kotlin.math.abs(rawDy) < k.height * 0.6f) {
+            TouchBias.learn(rawDx, rawDy, dp(6f))
+        }
     }
 
     private fun keyUnder(x: Float, y: Float): KeyView? {
