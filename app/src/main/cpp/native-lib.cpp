@@ -1203,7 +1203,7 @@ libime::PinyinIME *queryIme() {
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_org_fcitx_fcitx5_android_core_Fcitx_queryPinyin(JNIEnv *env, jclass clazz, jstring letters) {
+Java_org_fcitx_fcitx5_android_core_PinyinNative_queryPinyin(JNIEnv *env, jclass clazz, jstring letters) {
     std::lock_guard<std::mutex> lock(g_queryMutex);
     try {
         auto *ime = queryIme();

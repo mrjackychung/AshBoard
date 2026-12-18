@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.fcitx.fcitx5.android.core.Fcitx
+import org.fcitx.fcitx5.android.core.PinyinNative
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import timber.log.Timber
 import kotlin.math.ln
@@ -99,7 +99,7 @@ object TypoAssist {
     }
 
     private fun query(letters: String): Query? {
-        val r = Fcitx.queryPinyin(letters)
+        val r = PinyinNative.queryPinyin(letters)
         if (r.isEmpty()) return null
         val i = r.lastIndexOf('\t')
         if (i <= 0) return null
