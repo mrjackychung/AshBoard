@@ -274,7 +274,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     /** hide toolbar buttons that already live in the side panel */
     fun setOneHandedLayout(on: Boolean, panelIds: Set<String> = emptySet()) {
         idleUi.setOneHandedLayout(on)
-        buttonsUi.apply {
+        idleUi.buttonsUi.apply {
             fun vis(id: String) = if (on && id in panelIds) android.view.View.GONE else android.view.View.VISIBLE
             clipboardButton.visibility = vis("clipboard")
             cursorMoveButton.visibility = vis("cursor")
