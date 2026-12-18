@@ -108,8 +108,16 @@ class InputView(
         theme,
         InkRecognizerHelper(context) { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
         { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue() },
-        { text -> service.commitText(text) }
-    )
+        { text -> service.commitText(text) },
+        { previous, next ->
+            service.currentInputConnection?.let { ic ->
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(previous.length, 0)
+                ic.commitText(next, 1)
+                ic.endBatchEdit()
+            }
+        }
+    ).apply { id = android.view.View.generateViewId() }
 
     private val oneHandedPanel = android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL

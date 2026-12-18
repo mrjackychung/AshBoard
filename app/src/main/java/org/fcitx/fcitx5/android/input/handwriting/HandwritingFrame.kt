@@ -36,13 +36,15 @@ class HandwritingFrame(
     private val theme: Theme,
     private val recognizer: InkRecognizerHelper,
     private val isEnabled: () -> Boolean,
-    private val commit: (String) -> Unit
+    private val commit: (String) -> Unit,
+    private val replace: (String, String) -> Unit
 ) : FrameLayout(context) {
 
     private val strokes = mutableListOf<MutableList<InkPoint>>()
     private var current: MutableList<InkPoint>? = null
     private var writing = false
     private var recognized = false
+    private var committed: String? = null
     private var downX = 0f
     private var downY = 0f
     private var downT = 0L
@@ -176,6 +178,7 @@ class HandwritingFrame(
         strokes.clear()
         current = null
         recognized = false
+        committed = null
         candidateRow.removeAllViews()
         strip.visibility = View.GONE
         invalidate()
@@ -302,17 +305,26 @@ class HandwritingFrame(
 
     private fun showCandidates(list: List<String>) {
         candidateRow.removeAllViews()
-        for (c in list.take(12)) {
+        for ((index, c) in list.take(12).withIndex()) {
             candidateRow.addView(
                 TextView(context).apply {
                     text = c
                     textSize = 24f
                     gravity = Gravity.CENTER
-                    setTextColor(theme.keyTextColor.toInt())
+                    if (index == 0) {
+                        // already committed automatically
+                        setTextColor(theme.accentKeyTextColor.toInt())
+                        setBackgroundColor(theme.accentKeyBackgroundColor.toInt())
+                    } else {
+                        setTextColor(theme.keyTextColor.toInt())
+                    }
                     setPadding(dp(14), 0, dp(14), 0)
                     isClickable = true
                     setOnClickListener {
-                        commit(c)
+                        val prev = committed
+                        if (index != 0 && prev != null) {
+                            replace(prev, c)
+                        }
                         clearAll()
                     }
                 },
@@ -340,6 +352,11 @@ class HandwritingFrame(
             post {
                 if (!recognized) return@post
                 if (candidates != null && candidates.isNotEmpty()) {
+                    if (committed == null) {
+                        // the first candidate is assumed correct unless the user picks another
+                        committed = candidates[0]
+                        commit(candidates[0])
+                    }
                     showCandidates(candidates)
                 } else {
                     showStatus(message ?: "没有识别出来")
