@@ -313,6 +313,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 oneHandedButton.setOnClickListener {
                     org.fcitx.fcitx5.android.input.OneHandedMode.enter()
                 }
+                resizeButton.setOnClickListener {
+                    org.fcitx.fcitx5.android.input.OneHandedMode.requestResize()
+                }
                 moreButton.setOnClickListener {
                     windowManager.attachWindow(StatusAreaWindow())
                 }

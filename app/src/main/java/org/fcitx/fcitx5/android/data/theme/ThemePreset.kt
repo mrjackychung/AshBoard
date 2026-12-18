@@ -60,6 +60,32 @@ object ThemePreset {
         genericActiveForegroundColor = 0xffffffff
     )
 
+    val GboardPeach = Theme.Builtin(
+        name = "GboardPeach",
+        isDark = false,
+        backgroundColor = 0xfffce9e0,
+        barColor = 0xfffce9e0,
+        keyboardColor = 0xfffce9e0,
+        keyBackgroundColor = 0xffffffff,
+        keyTextColor = 0xff201a17,
+        candidateTextColor = 0xff201a17,
+        candidateLabelColor = 0xff201a17,
+        candidateCommentColor = 0xff7a6a60,
+        altKeyBackgroundColor = 0xffffd9c6,
+        altKeyTextColor = 0xff3b2a20,
+        accentKeyBackgroundColor = 0xffffd2bb,
+        accentKeyTextColor = 0xff3a1d0a,
+        keyPressHighlightColor = 0x22000000,
+        keyShadowColor = 0x1f9c6b4a,
+        popupBackgroundColor = 0xffffffff,
+        popupTextColor = 0xff201a17,
+        spaceBarColor = 0xffffffff,
+        dividerColor = 0x1f000000,
+        clipboardEntryColor = 0xffffffff,
+        genericActiveBackgroundColor = 0xffffc9a8,
+        genericActiveForegroundColor = 0xff3a1d0a
+    )
+
     val ClearLight = Theme.Builtin(
         name = "ClearLight",
         isDark = false,

@@ -48,6 +48,10 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = "One-handed mode"
     }
 
+    val resizeButton = toolButton(R.drawable.ic_baseline_tune_24).apply {
+        contentDescription = "Resize keyboard"
+    }
+
     val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
         contentDescription = ctx.getString(R.string.status_area)
     }

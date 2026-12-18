@@ -111,8 +111,6 @@ class InputView(
         { text -> service.commitText(text) }
     )
 
-    private var oneHandedResizing = false
-
     private val oneHandedPanel = android.widget.LinearLayout(context).apply {
         orientation = android.widget.LinearLayout.VERTICAL
         gravity = android.view.Gravity.CENTER
@@ -150,49 +148,50 @@ class InputView(
 
     private fun rebuildOneHandedPanel() {
         oneHandedPanel.removeAllViews()
-        if (!oneHandedResizing) {
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
-                windowManager.attachWindow(ClipboardWindow())
-            }
-            oneHandedPanel.addView(
-                android.widget.TextView(context).apply {
-                    text = "简繁"
-                    textSize = 13f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    gravity = android.view.Gravity.CENTER
-                    setTextColor(uiTheme.altKeyTextColor)
-                    contentDescription = "Simplified / Traditional"
-                    isClickable = true
-                    background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
-                        uiTheme.keyPressHighlightColor
-                    )
-                    setOnClickListener { toggleChineseVariant() }
-                },
-                panelLayoutParams()
-            )
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_tune_24, "Set size") {
-                oneHandedResizing = true
-                rebuildOneHandedPanel()
-            }
-        } else {
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_plus_24, "Larger") {
-                OneHandedMode.grow()
-            }
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_remove_24, "Smaller") {
-                OneHandedMode.shrink()
-            }
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
-                OneHandedMode.swapSide()
-            }
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
-                oneHandedResizing = false
-                OneHandedMode.exit()
-            }
-            addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_check_24, "Done") {
-                oneHandedResizing = false
-                rebuildOneHandedPanel()
-            }
+        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_clipboard, "Clipboard") {
+            windowManager.attachWindow(ClipboardWindow())
         }
+        oneHandedPanel.addView(
+            android.widget.TextView(context).apply {
+                text = "简繁"
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiTheme.altKeyTextColor)
+                contentDescription = "Simplified / Traditional"
+                isClickable = true
+                background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
+                    uiTheme.keyPressHighlightColor
+                )
+                setOnClickListener { toggleChineseVariant() }
+            },
+            panelLayoutParams()
+        )
+        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_baseline_tune_24, "Resize") {
+            showResizeOverlay()
+        }
+        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_swap_horiz, "Switch side") {
+            OneHandedMode.swapSide()
+        }
+        addPanelButton(org.fcitx.fcitx5.android.R.drawable.ic_fullscreen, "Full width") {
+            OneHandedMode.exit()
+        }
+    }
+
+    private val resizeOverlay = ResizeOverlay(
+        context,
+        uiTheme,
+        { keyboardHeightPx },
+        { hideResizeOverlay() }
+    ).apply { visibility = GONE }
+
+    fun showResizeOverlay() {
+        resizeOverlay.visibility = VISIBLE
+        resizeOverlay.bringToFront()
+    }
+
+    fun hideResizeOverlay() {
+        resizeOverlay.visibility = GONE
     }
 
     private val scope = DynamicScope()
@@ -371,6 +370,12 @@ class InputView(
                 bottomOfParent()
                 endOfParent()
             })
+            add(resizeOverlay, lParams(0, 0) {
+                topToTopOf(kawaiiBar.view)
+                bottomToBottomOf(handwritingFrame)
+                startToEndOf(leftPaddingSpace)
+                endToStartOf(rightPaddingSpace)
+            })
         }
 
         updateKeyboardSize()
@@ -391,31 +396,25 @@ class InputView(
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         OneHandedMode.addListener(oneHandedListener)
+        OneHandedMode.onResizeRequest = { showResizeOverlay() }
         rebuildOneHandedPanel()
     }
 
     private fun updateKeyboardSize() {
-        val oneHanded = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE &&
-            OneHandedMode.mode != OneHandedMode.OFF
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val dm = resources.displayMetrics
         handwritingFrame.updateLayoutParams {
-            height = if (oneHanded) {
-                (keyboardHeightPx * (0.5f + OneHandedMode.scale / 200f)).toInt()
-            } else {
-                keyboardHeightPx
-            }
+            height = (keyboardHeightPx * OneHandedMode.heightScale).toInt()
         }
+        val liftPx = if (landscape) 0 else (dm.heightPixels * OneHandedMode.lift).toInt()
         bottomPaddingSpace.updateLayoutParams {
-            height = keyboardBottomPaddingPx
+            height = keyboardBottomPaddingPx + liftPx
         }
         val sidePadding = keyboardSidePaddingPx
-        val mode = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            OneHandedMode.OFF
-        } else {
-            OneHandedMode.mode
-        }
-        val extra = if (mode == OneHandedMode.OFF) 0 else maxOf(dp(44), resources.displayMetrics.widthPixels * (100 - OneHandedMode.scale) / 100)
-        val leftPad = sidePadding + if (mode == OneHandedMode.RIGHT) extra else 0
-        val rightPad = sidePadding + if (mode == OneHandedMode.LEFT) extra else 0
+        val leftExtra = if (landscape) 0 else (dm.widthPixels * OneHandedMode.left).toInt()
+        val rightExtra = if (landscape) 0 else (dm.widthPixels * OneHandedMode.right).toInt()
+        val leftPad = sidePadding + leftExtra
+        val rightPad = sidePadding + rightExtra
         if (leftPad == 0 && rightPad == 0) {
             // hide side padding space views when unnecessary
             leftPaddingSpace.visibility = GONE
@@ -442,18 +441,20 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
             }
         }
-        if (extra > 0) {
+        val extra = maxOf(leftExtra, rightExtra)
+        val panelOn = extra >= dp(44)
+        if (panelOn) {
             oneHandedPanel.visibility = VISIBLE
             oneHandedPanel.updateLayoutParams<LayoutParams> {
                 width = extra
                 startToStart = unset
                 endToEnd = unset
-                if (mode == OneHandedMode.LEFT) endOfParent() else startOfParent()
+                if (rightExtra > leftExtra) endOfParent() else startOfParent()
             }
         } else {
             oneHandedPanel.visibility = GONE
         }
-        kawaiiBar.setOneHandedLayout(extra > 0)
+        kawaiiBar.setOneHandedLayout(panelOn)
         preedit.ui.root.setPadding(leftPad, 0, rightPad, 0)
         kawaiiBar.view.setPadding(leftPad, 0, rightPad, 0)
     }
@@ -533,6 +534,7 @@ class InputView(
 
     override fun onDetachedFromWindow() {
         OneHandedMode.removeListener(oneHandedListener)
+        OneHandedMode.onResizeRequest = null
         advancedPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         // clear DynamicScope, implies that InputView should not be attached again after detached.

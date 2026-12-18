@@ -24,6 +24,7 @@ object ThemeManager {
     }
 
     val BuiltinThemes = listOf(
+        ThemePreset.GboardPeach,
         ThemePreset.ClearLight,
         ThemePreset.ClearDark,
         ThemePreset.MaterialLight,
