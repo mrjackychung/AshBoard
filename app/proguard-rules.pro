@@ -30,3 +30,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# AshBoard: handwriting / typo-assist code must not be reshaped by R8
+# (R8 changed lambda parameter types and broke calls into InkRecognizerHelper)
+-keep class org.fcitx.fcitx5.android.input.handwriting.** { *; }
+-keep class org.fcitx.fcitx5.android.input.typo.** { *; }
