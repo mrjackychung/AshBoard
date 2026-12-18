@@ -35,3 +35,13 @@
 # (R8 changed lambda parameter types and broke calls into InkRecognizerHelper)
 -keep class org.fcitx.fcitx5.android.input.handwriting.** { *; }
 -keep class org.fcitx.fcitx5.android.input.typo.** { *; }
+
+# ML Kit registers its components by reflection (class names listed in manifest metadata).
+# R8 cannot see those references and strips the registrars -> getClient() hit a null component.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_digital_ink.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.firebase.components.**
