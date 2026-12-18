@@ -60,12 +60,14 @@ class InkRecognizerHelper(
         try {
             recognizeUnsafe(strokes, onResult)
         } catch (t: Throwable) {
+            ErrorReporter.report("recognize", t)
             Timber.e(t, "handwriting engine error")
             onResult(null, "手写引擎错误：${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
     private fun recognizeUnsafe(strokes: List<List<InkPoint>>, onResult: (List<String>?, String?) -> Unit) {
+        ErrorReporter.init(context)
         MlKitContext.initializeIfNeeded(context.applicationContext)
         if (!setup()) {
             onResult(null, "找不到手写识别模型")
@@ -94,12 +96,14 @@ class InkRecognizerHelper(
                             }
                             .addOnFailureListener { e ->
                                 downloading = false
+                                ErrorReporter.report("model download", e)
                                 Timber.w(e, "ink model download failed")
                                 onResult(null, "模型下载失败，请检查网络")
                             }
                     }
                 }
                 .addOnFailureListener { e ->
+                    ErrorReporter.report("isModelDownloaded", e)
                     Timber.w(e, "isModelDownloaded failed")
                     onResult(null, "无法检查手写模型")
                 }
@@ -116,6 +120,7 @@ class InkRecognizerHelper(
         val ink = try {
             buildInk(strokes)
         } catch (t: Throwable) {
+            ErrorReporter.report("build ink", t)
             Timber.e(t, "build ink failed")
             onResult(null, "笔迹数据错误：${t.javaClass.simpleName}: ${t.message}")
             return
@@ -127,10 +132,12 @@ class InkRecognizerHelper(
                     onResult(list, if (list.isEmpty()) "没有识别出来" else null)
                 }
                 .addOnFailureListener { e ->
+                    ErrorReporter.report("ink recognition", e)
                     Timber.w(e, "ink recognition failed")
                     onResult(null, "识别失败：${e.javaClass.simpleName}: ${e.message}")
                 }
         } catch (t: Throwable) {
+            ErrorReporter.report("recognize call", t)
             Timber.e(t, "recognize threw")
             onResult(null, "手写引擎错误：${t.javaClass.simpleName}: ${t.message}")
         }

@@ -93,6 +93,7 @@ object TypoAssist {
             try {
                 compute(v, letters, snapshot)
             } catch (t: Throwable) {
+                org.fcitx.fcitx5.android.input.handwriting.ErrorReporter.report("typo assist", t)
                 Timber.w(t, "typo assist failed")
             }
         }

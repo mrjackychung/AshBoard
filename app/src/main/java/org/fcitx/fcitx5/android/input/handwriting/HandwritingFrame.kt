@@ -192,6 +192,8 @@ class HandwritingFrame(
     }
 
     private fun fail(t: Throwable) {
+        ErrorReporter.init(context)
+        ErrorReporter.report("handwriting frame", t)
         timber.log.Timber.e(t, "handwriting error")
         writing = false
         current = null
