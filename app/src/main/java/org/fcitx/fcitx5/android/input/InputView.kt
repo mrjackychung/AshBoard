@@ -371,8 +371,8 @@ class InputView(
                 endOfParent()
             })
             add(resizeOverlay, lParams(0, 0) {
-                topToTopOf(kawaiiBar.view)
-                bottomToBottomOf(handwritingFrame)
+                topToTop = kawaiiBar.view.id
+                bottomToBottom = handwritingFrame.id
                 startToEndOf(leftPaddingSpace)
                 endToStartOf(rightPaddingSpace)
             })
