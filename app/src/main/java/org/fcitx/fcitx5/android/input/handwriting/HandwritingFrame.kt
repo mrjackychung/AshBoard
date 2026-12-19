@@ -93,6 +93,10 @@ class HandwritingFrame(
     private var tapMoved = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!isEnabled() && (writing || strokes.isNotEmpty() || strip.visibility == View.VISIBLE)) {
+            writing = false
+            clearAll()
+        }
         val biasOn = TouchBias.enabled()
         if (!biasOn && !TypoAssist.enabled()) {
             shifted = false
@@ -262,7 +266,7 @@ class HandwritingFrame(
     }
 
     private fun touchImpl(ev: MotionEvent): Boolean {
-        if (!writing) return super.onTouchEvent(ev)
+        if (!writing || !isEnabled()) return super.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 handler.removeCallbacks(recognizeRunnable)
@@ -346,6 +350,10 @@ class HandwritingFrame(
 
     private fun recognizeImpl() {
         if (strokes.isEmpty()) return
+        if (!isEnabled()) {
+            clearAll()
+            return
+        }
         recognized = true
         val snapshot = strokes.map { it.toList() }
         recognizer.recognize(snapshot) { candidates, message ->

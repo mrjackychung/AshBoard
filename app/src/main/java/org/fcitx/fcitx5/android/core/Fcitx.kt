@@ -115,10 +115,31 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     override suspend fun setEnabledIme(array: Array<String>) =
         withFcitxContext { setEnabledInputMethods(array) }
 
-    override suspend fun toggleIme() = withFcitxContext { toggleInputMethod() }
-    override suspend fun activateIme(ime: String) = withFcitxContext { setInputMethod(ime) }
+    /**
+     * Switching input method resets the pending composition, which used to throw away
+     * the letters already typed. Remember them and replay them into the new engine.
+     */
+    private fun typedLetters(): String {
+        val raw = clientPreeditCached.strings.joinToString("").ifEmpty {
+            inputPanelCached.preedit.strings.joinToString("")
+        }
+        return raw.filter { it in 'a'..'z' || it in 'A'..'Z' }
+    }
+
+    private inline fun switchKeepingTyped(block: () -> Unit) {
+        val letters = typedLetters()
+        block()
+        for (ch in letters) {
+            sendKeyToFcitxChar(ch, 0, 0, false, -1)
+            sendKeyToFcitxChar(ch, 0, 0, true, -1)
+        }
+    }
+
+    override suspend fun toggleIme() = withFcitxContext { switchKeepingTyped { toggleInputMethod() } }
+    override suspend fun activateIme(ime: String) =
+        withFcitxContext { switchKeepingTyped { setInputMethod(ime) } }
     override suspend fun enumerateIme(forward: Boolean) =
-        withFcitxContext { nextInputMethod(forward) }
+        withFcitxContext { switchKeepingTyped { nextInputMethod(forward) } }
 
     override suspend fun currentIme() =
         withFcitxContext { inputMethodStatus() ?: inputMethodEntryCached }

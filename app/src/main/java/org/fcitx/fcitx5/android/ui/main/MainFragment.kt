@@ -114,9 +114,9 @@ class MainFragment : PaddingPreferenceFragment() {
                         isPersistent = false
                         title = "键盘手写"
                         summary = "在字母键上滑动即可手写；开启后字母键上滑符号会被手写取代（符号请长按输入）"
-                        isChecked = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
+                        isChecked = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
                         setOnPreferenceChangeListener { _, newValue ->
-                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.setValue(newValue as Boolean)
+                            org.fcitx.fcitx5.android.input.handwriting.HandwritingState.set(newValue as Boolean)
                             true
                         }
                     }

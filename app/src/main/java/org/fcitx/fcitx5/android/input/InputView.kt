@@ -107,7 +107,7 @@ class InputView(
         context,
         theme,
         InkRecognizerHelper(context) { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
-        { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue() },
+        { org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled() },
         { text -> service.commitText(text) },
         { previous, next ->
             service.currentInputConnection?.let { ic ->
@@ -168,11 +168,8 @@ class InputView(
 
     private var panelConfig = ""
 
-    private fun handwritingOn(): Boolean = try {
-        org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
-    } catch (_: Throwable) {
-        true
-    }
+    private fun handwritingOn(): Boolean =
+        org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
 
     private fun performPanelAction(id: String) {
         when (id) {
@@ -189,8 +186,7 @@ class InputView(
                 android.view.KeyEvent.KEYCODE_Z, ctrl = true, shift = true
             )
             "handwriting" -> {
-                val p = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal
-                p.keyboardHandwriting.setValue(!p.keyboardHandwriting.getValue())
+                org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle()
                 kawaiiBar.refreshHandwritingButton()
                 rebuildOneHandedPanel()
             }
@@ -201,38 +197,50 @@ class InputView(
         }
     }
 
+    private var panelCols = 1
+
+    private fun makePanelView(action: PanelActions.Action): android.view.View {
+        val id = action.id
+        return if (action.icon == 0) {
+            android.widget.TextView(context).apply {
+                text = "简繁"
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiTheme.altKeyTextColor)
+                contentDescription = action.label
+                isClickable = true
+                background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
+                    uiTheme.keyPressHighlightColor
+                )
+                setOnClickListener { performPanelAction(id) }
+            }
+        } else {
+            ToolButton(context, action.icon, uiTheme).apply {
+                contentDescription = action.label
+                if (id == "handwriting") alpha = if (handwritingOn()) 1f else 0.35f
+                setOnClickListener { performPanelAction(id) }
+            }
+        }
+    }
+
     private fun rebuildOneHandedPanel() {
         panelConfig = PanelActions.stored()
         oneHandedList.removeAllViews()
-        for (id in PanelActions.enabledIds()) {
-            val action = PanelActions.byId(id) ?: continue
-            if (action.icon == 0) {
-                oneHandedList.addView(
-                    android.widget.TextView(context).apply {
-                        text = "简繁"
-                        textSize = 13f
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
-                        gravity = android.view.Gravity.CENTER
-                        setTextColor(uiTheme.altKeyTextColor)
-                        contentDescription = action.label
-                        isClickable = true
-                        background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
-                            uiTheme.keyPressHighlightColor
-                        )
-                        setOnClickListener { performPanelAction(id) }
-                    },
-                    panelLayoutParams()
-                )
-            } else {
-                oneHandedList.addView(
-                    ToolButton(context, action.icon, uiTheme).apply {
-                        contentDescription = action.label
-                        if (id == "handwriting") alpha = if (handwritingOn()) 1f else 0.35f
-                        setOnClickListener { performPanelAction(id) }
-                    },
-                    panelLayoutParams()
-                )
+        val items = PanelActions.enabledIds().mapNotNull { PanelActions.byId(it) }
+        for (chunk in items.chunked(panelCols.coerceAtLeast(1))) {
+            val row = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
             }
+            for (action in chunk) row.addView(makePanelView(action), panelLayoutParams())
+            oneHandedList.addView(
+                row,
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
     }
 
@@ -424,8 +432,8 @@ class InputView(
                 bottomOfParent()
             })
             add(oneHandedPanel, lParams(dp(1), 0) {
-                below(kawaiiBar.view)
-                bottomOfParent()
+                topToTop = kawaiiBar.view.id
+                bottomToBottom = handwritingFrame.id
                 endOfParent()
             })
             add(resizeOverlay, lParams(0, 0) {
@@ -512,7 +520,11 @@ class InputView(
         } else {
             oneHandedPanel.visibility = GONE
         }
-        if (PanelActions.stored() != panelConfig) rebuildOneHandedPanel()
+        val cols = maxOf(1, extra / dp(42))
+        if (PanelActions.stored() != panelConfig || cols != panelCols) {
+            panelCols = cols
+            rebuildOneHandedPanel()
+        }
         kawaiiBar.setOneHandedLayout(panelOn, PanelActions.enabledIds().toSet())
         kawaiiBar.refreshHandwritingButton()
         preedit.ui.root.setPadding(leftPad, 0, rightPad, 0)

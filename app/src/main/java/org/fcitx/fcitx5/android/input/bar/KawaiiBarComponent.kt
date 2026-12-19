@@ -261,11 +261,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         InputMethodUtil.switchInputMethod(service, id, subtype)
     }
 
-    private fun handwritingEnabled(): Boolean = try {
-        org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.keyboardHandwriting.getValue()
-    } catch (_: Throwable) {
-        true
-    }
+    private fun handwritingEnabled(): Boolean =
+        org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
 
     fun refreshHandwritingButton() {
         idleUi.setHandwritingState(handwritingEnabled())
@@ -313,9 +310,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             }
             setHandwritingState(handwritingEnabled())
             handwritingToggleButton.setOnClickListener {
-                val prefs = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal
-                prefs.keyboardHandwriting.setValue(!prefs.keyboardHandwriting.getValue())
-                setHandwritingState(prefs.keyboardHandwriting.getValue())
+                setHandwritingState(org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle())
             }
             hideKeyboardButton.apply {
                 setOnClickListener(hideKeyboardCallback)
