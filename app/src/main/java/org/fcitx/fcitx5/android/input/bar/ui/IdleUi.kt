@@ -39,6 +39,7 @@ import splitties.views.dsl.core.add
 import splitties.views.dsl.core.lParams
 import splitties.views.dsl.core.frameLayout
 import splitties.views.dsl.core.matchParent
+import splitties.views.dsl.core.wrapContent
 import splitties.views.imageResource
 import timber.log.Timber
 
@@ -96,10 +97,34 @@ class IdleUi(
     /** in one-handed mode the buttons live in the side panel, so hide them in the bar */
     fun setOneHandedLayout(on: Boolean) {
         val v = if (on) View.GONE else View.VISIBLE
-        // clipboard and cursor stay on the top bar in one-handed mode
-        handwritingToggleButton.visibility = v
+        // handwriting / cursor / clipboard stay on the top bar in one-handed mode
         menuButton.visibility = v
         hideKeyboardButton.visibility = v
+    }
+
+    /** handwriting / cursor / clipboard, centred; long-press and drag to reorder */
+    val centerRow = ReorderRow(ctx) { order ->
+        runCatching {
+            AppPrefs.getInstance().internal.topButtons.setValue(order.joinToString(","))
+        }
+    }.apply {
+        handwritingToggleButton.tag = "handwriting"
+        cursorQuickButton.tag = "cursor"
+        clipboardQuickButton.tag = "clipboard"
+        val byId = mapOf(
+            "handwriting" to handwritingToggleButton,
+            "cursor" to cursorQuickButton,
+            "clipboard" to clipboardQuickButton
+        )
+        val saved = runCatching { AppPrefs.getInstance().internal.topButtons.getValue() }
+            .getOrDefault("handwriting,cursor,clipboard")
+            .split(',')
+            .map { it.trim() }
+            .filter { it in byId }
+            .distinct()
+        val order = saved + byId.keys.filter { it !in saved }
+        val size = dp(KawaiiBarComponent.HEIGHT)
+        for (id in order) addView(byId.getValue(id), android.widget.LinearLayout.LayoutParams(size, size))
     }
 
     val emptyBar = Space(ctx)
@@ -148,21 +173,14 @@ class IdleUi(
             endOfParent()
             centerVertically()
         })
-        add(clipboardQuickButton, lParams(size, size) {
+        add(animator, lParams(matchConstraints, matchParent) {
+            after(menuButton)
             before(hideKeyboardButton)
             centerVertically()
         })
-        add(cursorQuickButton, lParams(size, size) {
-            before(clipboardQuickButton)
-            centerVertically()
-        })
-        add(handwritingToggleButton, lParams(size, size) {
-            before(cursorQuickButton)
-            centerVertically()
-        })
-        add(animator, lParams(matchConstraints, matchParent) {
-            after(menuButton)
-            before(handwritingToggleButton)
+        add(centerRow, lParams(wrapContent, size) {
+            startOfParent()
+            endOfParent()
             centerVertically()
         })
     }
@@ -244,6 +262,7 @@ class IdleUi(
 
     fun updateState(state: State, fromUser: Boolean = false) {
         Timber.d("Switch idle ui to $state")
+        centerRow.visibility = if (state == State.Empty) View.VISIBLE else View.GONE
         if (
             !fromUser ||
             disableAnimation ||

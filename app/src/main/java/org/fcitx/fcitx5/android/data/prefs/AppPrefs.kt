@@ -44,6 +44,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val kbRight = int("kb_right", 0)
         val kbLift = int("kb_lift", 0)
         val kbHeight = int("kb_height", 100)
+        val topButtons = string("top_buttons", "handwriting,cursor,clipboard")
         val panelButtons = string("panel_buttons", "hanhant,undo,redo,resize")
         val keyboardHandwriting = bool("keyboard_handwriting", true)
         val typoAssist = bool("typo_assist", true)

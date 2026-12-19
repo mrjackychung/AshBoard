@@ -35,7 +35,7 @@ class HandwritingFrame(
     context: Context,
     private val theme: Theme,
     private val recognizer: InkRecognizerHelper,
-    private val isEnabled: () -> Boolean,
+    private val handwritingEnabled: () -> Boolean,
     private val commit: (String) -> Unit,
     private val replace: (String, String) -> Unit
 ) : FrameLayout(context) {
@@ -94,7 +94,7 @@ class HandwritingFrame(
     private var tapMoved = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!isEnabled() && (writing || strokes.isNotEmpty() || strip.visibility == View.VISIBLE)) {
+        if (!handwritingEnabled.invoke() && (writing || strokes.isNotEmpty() || strip.visibility == View.VISIBLE)) {
             writing = false
             clearAll()
         }
@@ -235,7 +235,7 @@ class HandwritingFrame(
     }
 
     private fun interceptImpl(ev: MotionEvent): Boolean {
-        if (!isEnabled()) return false
+        if (!handwritingEnabled.invoke()) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
@@ -287,7 +287,7 @@ class HandwritingFrame(
     }
 
     private fun touchImpl(ev: MotionEvent): Boolean {
-        if (!writing || !isEnabled()) return super.onTouchEvent(ev)
+        if (!writing || !handwritingEnabled.invoke()) return super.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 handler.removeCallbacks(recognizeRunnable)
@@ -379,7 +379,7 @@ class HandwritingFrame(
 
     private fun recognizeImpl() {
         if (strokes.isEmpty()) return
-        if (!isEnabled()) {
+        if (!handwritingEnabled.invoke()) {
             clearAll()
             return
         }
