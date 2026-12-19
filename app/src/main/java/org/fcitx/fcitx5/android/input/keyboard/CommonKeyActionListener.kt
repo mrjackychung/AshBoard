@@ -87,8 +87,37 @@ class CommonKeyActionListener :
         }
     }
 
+    /** backspace right after a glide removes the whole word; returns false to fall back to normal backspace */
+    private fun deleteGlidedWord(): Boolean {
+        val h = org.fcitx.fcitx5.android.input.handwriting.GlideHistory
+        if (h.isEnglish()) {
+            val word = h.englishText()
+            val ic = service.currentInputConnection ?: return false
+            val before = ic.getTextBeforeCursor(word.length, 0)?.toString()
+            h.clear()
+            if (before != word) return false
+            ic.deleteSurroundingText(word.length, 0)
+            return true
+        }
+        val n = h.chineseLength()
+        h.clear()
+        if (n <= 0) return false
+        service.postFcitxJob {
+            repeat(n) { sendKey("BackSpace") }
+        }
+        return true
+    }
+
     val listener by lazy {
         KeyActionListener { action, _ ->
+            val isBackspace = action is SymAction &&
+                action.sym.sym == org.fcitx.fcitx5.android.core.FcitxKeyMapping.FcitxKey_BackSpace
+            if (isBackspace && org.fcitx.fcitx5.android.input.handwriting.GlideHistory.pending() &&
+                deleteGlidedWord()
+            ) {
+                return@KeyActionListener
+            }
+            if (!isBackspace) org.fcitx.fcitx5.android.input.handwriting.GlideHistory.clear()
             when (action) {
                 is FcitxKeyAction -> service.postFcitxJob {
                     sendKey(action.act, action.states.states, action.code)

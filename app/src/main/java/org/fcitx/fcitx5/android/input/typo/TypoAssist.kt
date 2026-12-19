@@ -78,6 +78,7 @@ object TypoAssist {
         version++
         val v = version
         if (raw.isEmpty()) {
+            org.fcitx.fcitx5.android.input.handwriting.GlideHistory.onPreeditEmpty()
             extra = emptyList()
             synchronized(taps) { taps.clear() }
             publish(emptyList())

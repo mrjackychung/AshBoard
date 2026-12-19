@@ -407,6 +407,7 @@ class HandwritingFrame(
         if (chinese) {
             // feed the letters to the pinyin engine; its own candidate bar takes over
             sendLetters(best)
+            GlideHistory.recordChinese(best)
             val alts = result.altWords
             handler.postDelayed({ TypoAssist.setExtra(alts) }, 150)
             committed = null
@@ -417,10 +418,14 @@ class HandwritingFrame(
             val text = "$best "
             committed = text
             commit(text)
+            GlideHistory.recordEnglish(text)
             recognized = true
             showCandidates(result.letters) { index, word ->
                 val prev = committed
-                if (index != 0 && prev != null) replace(prev, "$word ")
+                if (index != 0 && prev != null) {
+                    replace(prev, "$word ")
+                    GlideHistory.recordEnglish("$word ")
+                }
                 clearAll()
             }
         }

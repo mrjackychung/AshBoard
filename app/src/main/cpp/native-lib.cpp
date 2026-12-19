@@ -1431,12 +1431,16 @@ Java_org_fcitx_fcitx5_android_core_PinyinNative_glideBuildPinyin(JNIEnv *env, jc
             std::string line;
             while (std::getline(in, line)) {
                 size_t sp = line.find_first_of(" \t");
-                if (sp == std::string::npos) continue;
+                if (sp == std::string::npos || line[0] == '"') continue;
+                size_t p2 = line.find_first_not_of(" \t", sp);
+                if (p2 == std::string::npos) continue;
+                size_t e2 = line.find_first_of(" \t", p2);
+                std::string py = line.substr(p2, e2 == std::string::npos ? std::string::npos : e2 - p2);
                 int syl = 1;
                 std::string letters;
                 bool ok = true;
-                for (size_t i = 0; i < sp; ++i) {
-                    char c = line[i];
+                for (size_t i = 0; i < py.size(); ++i) {
+                    char c = py[i];
                     if (c == '\'') {
                         ++syl;
                     } else if (c >= 'a' && c <= 'z') {
