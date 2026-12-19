@@ -83,11 +83,23 @@ class MainFragment : PaddingPreferenceFragment() {
                             androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
                                 androidx.core.os.LocaleListCompat.forLanguageTags(tag)
                             )
-                            android.widget.Toast.makeText(
-                                requireContext(),
-                                "完全关闭 AshBoard 后重新打开，输入法菜单也会切换语言 / Restart the app to apply everywhere",
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
+                            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                                .setTitle("需要重启 / Restart needed")
+                                .setMessage("输入法里的菜单（如「更多」里的内容）要重启 AshBoard 后才会切换语言。现在重启吗？")
+                                .setPositiveButton("立即重启") { _, _ ->
+                                    val ctx = requireContext().applicationContext
+                                    val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                                    if (launch != null) {
+                                        launch.addFlags(
+                                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                        )
+                                        ctx.startActivity(launch)
+                                    }
+                                    android.os.Process.killProcess(android.os.Process.myPid())
+                                }
+                                .setNegativeButton("稍后", null)
+                                .show()
                             true
                         }
                     }

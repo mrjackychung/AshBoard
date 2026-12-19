@@ -445,6 +445,12 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
                 bottomOfParent()
             })
+            add(handwritingFrame.stripView, lParams(0, 0) {
+                topToTop = kawaiiBar.view.id
+                bottomToBottom = kawaiiBar.view.id
+                startToEndOf(leftPaddingSpace)
+                endToStartOf(rightPaddingSpace)
+            })
             add(oneHandedPanel, lParams(dp(1), 0) {
                 topToTop = kawaiiBar.view.id
                 bottomToBottom = handwritingFrame.id

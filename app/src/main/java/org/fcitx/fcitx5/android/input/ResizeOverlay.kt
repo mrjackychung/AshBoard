@@ -97,7 +97,6 @@ class ResizeOverlay(
             onToggleHandwriting()
             handwritingChip.text = handwritingLabel()
         }
-        extras.addView(handwritingChip, wrap().apply { marginEnd = dp(8) })
         extras.addView(chip("⇄ 切换左右", small = true) { onSwapSide() }, wrap().apply { marginEnd = dp(8) })
         extras.addView(chip("⋯ 更多", small = true) { onMore() }, wrap())
         column.addView(extras, wrap().apply { bottomMargin = dp(10) })

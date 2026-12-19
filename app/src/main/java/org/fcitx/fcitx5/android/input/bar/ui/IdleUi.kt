@@ -124,7 +124,15 @@ class IdleUi(
             .distinct()
         val order = saved + byId.keys.filter { it !in saved }
         val size = dp(KawaiiBarComponent.HEIGHT)
-        for (id in order) addView(byId.getValue(id), android.widget.LinearLayout.LayoutParams(size, size))
+        for (id in order) {
+            addView(
+                byId.getValue(id),
+                android.widget.LinearLayout.LayoutParams(size, size).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
+                }
+            )
+        }
     }
 
     val emptyBar = Space(ctx)

@@ -81,7 +81,6 @@ class HandwritingFrame(
     }
 
     init {
-        addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, dp(46)).apply { gravity = Gravity.TOP })
         setWillNotDraw(false)
     }
 
@@ -159,6 +158,9 @@ class HandwritingFrame(
             TouchBias.learn(rawDx, rawDy, dp(6f))
         }
     }
+
+    /** the candidate strip is placed by the parent, over the top bar */
+    val stripView: View get() = strip
 
     private fun keyUnder(x: Float, y: Float): KeyView? {
         fun find(v: View, px: Float, py: Float): KeyView? {
@@ -243,7 +245,7 @@ class HandwritingFrame(
                 downT = ev.eventTime
                 writing = false
                 downOnLetter = false
-                downOnStrip = strip.visibility == View.VISIBLE && ev.y <= strip.bottom
+                downOnStrip = false
                 if (downOnStrip) return false
                 if (recognized) clearAll()
                 val continuing = strokes.isNotEmpty() &&
@@ -333,7 +335,6 @@ class HandwritingFrame(
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
         )
         strip.visibility = View.VISIBLE
-        bringChildToFront(strip)
     }
 
     private fun showCandidates(list: List<String>) {
@@ -366,7 +367,6 @@ class HandwritingFrame(
         }
         strip.scrollTo(0, 0)
         strip.visibility = View.VISIBLE
-        bringChildToFront(strip)
     }
 
     private fun recognizeNow() {
