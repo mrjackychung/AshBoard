@@ -35,9 +35,12 @@ class HandwritingFrame(
     context: Context,
     private val theme: Theme,
     private val recognizer: InkRecognizerHelper,
-    private val handwritingEnabled: () -> Boolean,
+    private val slideMode: () -> Int,
     private val commit: (String) -> Unit,
-    private val replace: (String, String) -> Unit
+    private val replace: (String, String) -> Unit,
+    private val isChinese: () -> Boolean,
+    private val sendLetters: (String) -> Unit,
+    private val backspaceLetters: (Int) -> Unit
 ) : FrameLayout(context) {
 
     private val strokes = mutableListOf<MutableList<InkPoint>>()
@@ -52,6 +55,7 @@ class HandwritingFrame(
     private var downOnStrip = false
     private var lastUpAt = 0L
     private var dotsSinceStroke = 0
+    private var gliding = false
 
     private val slop = dp(20f)
     private val gapMs = 500L
@@ -93,7 +97,7 @@ class HandwritingFrame(
     private var tapMoved = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!handwritingEnabled.invoke() && (writing || strokes.isNotEmpty() || strip.visibility == View.VISIBLE)) {
+        if (slideMode() == HandwritingState.OFF && (writing || strokes.isNotEmpty() || strip.visibility == View.VISIBLE)) {
             writing = false
             clearAll()
         }
@@ -237,7 +241,8 @@ class HandwritingFrame(
     }
 
     private fun interceptImpl(ev: MotionEvent): Boolean {
-        if (!handwritingEnabled.invoke()) return false
+        val mode = slideMode()
+        if (mode == HandwritingState.OFF) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
@@ -248,7 +253,7 @@ class HandwritingFrame(
                 downOnStrip = false
                 if (downOnStrip) return false
                 if (recognized) clearAll()
-                val continuing = strokes.isNotEmpty() &&
+                val continuing = mode == HandwritingState.HANDWRITING && strokes.isNotEmpty() &&
                     (ev.eventTime - lastUpAt) < gapMs &&
                     dotsSinceStroke < 2 &&
                     nearStrokes(ev.x, ev.y)
@@ -262,10 +267,12 @@ class HandwritingFrame(
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
+                val threshold = if (mode == HandwritingState.GLIDE) dp(12f) else slop
                 if (downOnLetter && !downOnStrip && !writing && ev.pointerCount == 1 &&
-                    hypot(ev.x - downX, ev.y - downY) > slop
+                    hypot(ev.x - downX, ev.y - downY) > threshold
                 ) {
                     clearAll()
+                    gliding = mode == HandwritingState.GLIDE
                     beginStroke(downX, downY, downT)
                     addPoint(ev.x, ev.y, ev.eventTime)
                     writing = true
@@ -289,7 +296,7 @@ class HandwritingFrame(
     }
 
     private fun touchImpl(ev: MotionEvent): Boolean {
-        if (!writing || !handwritingEnabled.invoke()) return super.onTouchEvent(ev)
+        if (!writing || slideMode() == HandwritingState.OFF) return super.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 handler.removeCallbacks(recognizeRunnable)
@@ -305,6 +312,14 @@ class HandwritingFrame(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 addPoint(ev.x, ev.y, ev.eventTime)
+                if (gliding) {
+                    current = null
+                    writing = false
+                    gliding = false
+                    if (ev.actionMasked == MotionEvent.ACTION_UP) finishGlide() else clearAll()
+                    invalidate()
+                    return true
+                }
                 val stroke = current
                 val isDot = stroke != null && stroke.size > 0 &&
                     hypot(stroke.last().x - stroke.first().x, stroke.last().y - stroke.first().y) < dp(10f)
@@ -323,6 +338,94 @@ class HandwritingFrame(
         return true
     }
 
+    /** centres of all letter keys (a..z) in this frame's coordinates, plus average key size */
+    private fun collectKeys(): FloatArray {
+        val arr = FloatArray(54) { Float.NaN }
+        var wSum = 0f
+        var hSum = 0f
+        var n = 0
+        fun walk(v: View) {
+            if (v is KeyView) {
+                val d = v.def as? KeyDef.Appearance.AltText ?: return
+                val ch = d.displayText.lowercase().singleOrNull() ?: return
+                if (ch !in 'a'..'z' || v.width == 0 || v.height == 0) return
+                val r = Rect(0, 0, v.width, v.height)
+                offsetDescendantRectToMyCoords(v, r)
+                arr[(ch - 'a') * 2] = (r.left + r.right) / 2f
+                arr[(ch - 'a') * 2 + 1] = (r.top + r.bottom) / 2f
+                wSum += v.width
+                hSum += v.height
+                n++
+                return
+            }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) {
+                    val c = v.getChildAt(i)
+                    if (c.visibility == View.VISIBLE) walk(c)
+                }
+            }
+        }
+        walk(this)
+        arr[52] = if (n > 0) wSum / n else 0f
+        arr[53] = if (n > 0) hSum / n else 0f
+        return arr
+    }
+
+    private fun finishGlide() {
+        val stroke = strokes.firstOrNull()
+        if (stroke == null || stroke.size < 4) {
+            clearAll()
+            return
+        }
+        val pts = FloatArray(stroke.size * 2)
+        for ((i, p) in stroke.withIndex()) {
+            pts[2 * i] = p.x
+            pts[2 * i + 1] = p.y
+        }
+        val keys = collectKeys()
+        val chinese = isChinese()
+        GlideEngine.decode(context, chinese, pts, keys, 6) { result, message ->
+            post { handleGlide(chinese, result, message) }
+        }
+        // the trail fades right away; the result shows up as soon as it is decoded
+        handler.postDelayed({
+            if (!writing) {
+                strokes.clear()
+                current = null
+                invalidate()
+            }
+        }, 150)
+    }
+
+    private fun handleGlide(chinese: Boolean, result: GlideEngine.Result?, message: String?) {
+        if (result == null || result.letters.isEmpty()) {
+            recognized = true
+            showStatus(message ?: "没有匹配的词")
+            return
+        }
+        val best = result.letters[0]
+        if (chinese) {
+            // feed the letters to the pinyin engine; its own candidate bar takes over
+            sendLetters(best)
+            val alts = result.altWords
+            handler.postDelayed({ TypoAssist.setExtra(alts) }, 150)
+            committed = null
+            recognized = false
+            candidateRow.removeAllViews()
+            strip.visibility = View.GONE
+        } else {
+            val text = "$best "
+            committed = text
+            commit(text)
+            recognized = true
+            showCandidates(result.letters) { index, word ->
+                val prev = committed
+                if (index != 0 && prev != null) replace(prev, "$word ")
+                clearAll()
+            }
+        }
+    }
+
     private fun showStatus(message: String) {
         candidateRow.removeAllViews()
         candidateRow.addView(
@@ -337,7 +440,7 @@ class HandwritingFrame(
         strip.visibility = View.VISIBLE
     }
 
-    private fun showCandidates(list: List<String>) {
+    private fun showCandidates(list: List<String>, onPick: (Int, String) -> Unit) {
         candidateRow.removeAllViews()
         for ((index, c) in list.take(12).withIndex()) {
             candidateRow.addView(
@@ -354,13 +457,7 @@ class HandwritingFrame(
                     }
                     setPadding(dp(14), 0, dp(14), 0)
                     isClickable = true
-                    setOnClickListener {
-                        val prev = committed
-                        if (index != 0 && prev != null) {
-                            replace(prev, c)
-                        }
-                        clearAll()
-                    }
+                    setOnClickListener { onPick(index, c) }
                 },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
             )
@@ -379,7 +476,7 @@ class HandwritingFrame(
 
     private fun recognizeImpl() {
         if (strokes.isEmpty()) return
-        if (!handwritingEnabled.invoke()) {
+        if (slideMode() != HandwritingState.HANDWRITING) {
             clearAll()
             return
         }
@@ -394,7 +491,13 @@ class HandwritingFrame(
                         committed = candidates[0]
                         commit(candidates[0])
                     }
-                    showCandidates(candidates)
+                    showCandidates(candidates) { index, text ->
+                        val prev = committed
+                        if (index != 0 && prev != null) {
+                            replace(prev, text)
+                        }
+                        clearAll()
+                    }
                 } else {
                     showStatus(message ?: "没有识别出来")
                 }

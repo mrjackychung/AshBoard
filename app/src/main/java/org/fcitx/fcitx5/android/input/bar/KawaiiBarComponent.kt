@@ -265,7 +265,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
 
     fun refreshHandwritingButton() {
-        idleUi.setHandwritingState(handwritingEnabled())
+        idleUi.setSlideMode(org.fcitx.fcitx5.android.input.handwriting.HandwritingState.mode())
     }
 
     /** hide toolbar buttons that already live in the side panel */
@@ -311,9 +311,15 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             cursorQuickButton.setOnClickListener {
                 windowManager.attachWindow(org.fcitx.fcitx5.android.input.editing.TextEditingWindow())
             }
-            setHandwritingState(handwritingEnabled())
+            setSlideMode(org.fcitx.fcitx5.android.input.handwriting.HandwritingState.mode())
             handwritingToggleButton.setOnClickListener {
-                setHandwritingState(org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle())
+                val mode = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.cycle()
+                setSlideMode(mode)
+                android.widget.Toast.makeText(
+                    context,
+                    org.fcitx.fcitx5.android.input.handwriting.HandwritingState.label(mode),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
             }
             hideKeyboardButton.apply {
                 setOnClickListener(hideKeyboardCallback)

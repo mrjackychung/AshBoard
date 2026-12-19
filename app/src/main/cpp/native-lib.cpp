@@ -40,6 +40,10 @@
 #include <libime/core/lattice.h>
 #include <libime/core/userlanguagemodel.h>
 #include <mutex>
+#include <cmath>
+#include <algorithm>
+#include <unordered_set>
+#include <sstream>
 #include <unistd.h>
 #include <libime/table/tablebaseddictionary.h>
 
@@ -1220,6 +1224,266 @@ Java_org_fcitx_fcitx5_android_core_PinyinNative_queryPinyin(JNIEnv *env, jclass 
     } catch (...) {
         return env->NewStringUTF("");
     }
+}
+
+
+// ---------------------------------------------------------------- glide typing
+namespace glide {
+struct Lex {
+    std::vector<std::string> words;
+    std::vector<uint32_t> bucket[26][26];
+    bool ready = false;
+};
+Lex g_en;
+Lex g_py;
+std::mutex g_mutex;
+
+void lexAdd(Lex &lex, const std::string &w) {
+    if (w.size() < 2) return;
+    for (char c: w) {
+        if (c < 'a' || c > 'z') return;
+    }
+    lex.words.push_back(w);
+    lex.bucket[w.front() - 'a'][w.back() - 'a'].push_back((uint32_t) lex.words.size() - 1);
+}
+
+struct P {
+    float x, y;
+};
+
+float pathLen(const std::vector<P> &p) {
+    float l = 0;
+    for (size_t i = 1; i < p.size(); ++i) l += std::hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    return l;
+}
+
+std::vector<P> resample(const std::vector<P> &in, int n) {
+    std::vector<P> out;
+    out.reserve(n);
+    if (in.empty()) return out;
+    if (in.size() == 1) {
+        out.assign(n, in[0]);
+        return out;
+    }
+    std::vector<float> cum(in.size(), 0.f);
+    for (size_t i = 1; i < in.size(); ++i)
+        cum[i] = cum[i - 1] + std::hypot(in[i].x - in[i - 1].x, in[i].y - in[i - 1].y);
+    float total = cum.back();
+    if (total < 1e-3f) {
+        out.assign(n, in[0]);
+        return out;
+    }
+    size_t seg = 1;
+    for (int k = 0; k < n; ++k) {
+        float target = total * (float) k / (float) (n - 1);
+        while (seg < in.size() - 1 && cum[seg] < target) ++seg;
+        float segLen = cum[seg] - cum[seg - 1];
+        float t = segLen > 1e-6f ? (target - cum[seg - 1]) / segLen : 0.f;
+        out.push_back({in[seg - 1].x + (in[seg].x - in[seg - 1].x) * t,
+                       in[seg - 1].y + (in[seg].y - in[seg - 1].y) * t});
+    }
+    return out;
+}
+
+struct Cand {
+    float d;
+    uint32_t idx;
+};
+
+std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
+                                    const std::vector<float> &keys, int maxResults) {
+    std::vector<std::string> out;
+    if (pts.size() < 8 || keys.size() < 54) return out;
+    const float kw = keys[52];
+    if (!(kw > 1.f)) return out;
+    const int N = 48;
+    std::vector<P> raw;
+    for (size_t i = 0; i + 1 < pts.size(); i += 2) raw.push_back({pts[i], pts[i + 1]});
+    const float L = pathLen(raw);
+    if (L < kw * 0.8f) return out;
+    std::vector<P> user = resample(raw, N);
+    const P s = raw.front();
+    const P e = raw.back();
+    std::vector<int> starts, ends;
+    for (int c = 0; c < 26; ++c) {
+        float cx = keys[2 * c], cy = keys[2 * c + 1];
+        if (!std::isfinite(cx) || !std::isfinite(cy)) continue;
+        if (std::hypot(cx - s.x, cy - s.y) < 1.7f * kw) starts.push_back(c);
+        if (std::hypot(cx - e.x, cy - e.y) < 1.7f * kw) ends.push_back(c);
+    }
+    const Lex *lex;
+    {
+        std::lock_guard<std::mutex> g(g_mutex);
+        lex = kind == 0 ? &g_en : &g_py;
+        if (!lex->ready) return out;
+    }
+    std::vector<Cand> cands;
+    std::vector<P> ideal;
+    for (int a: starts) {
+        for (int b: ends) {
+            for (uint32_t idx: lex->bucket[a][b]) {
+                const std::string &w = lex->words[idx];
+                ideal.clear();
+                bool ok = true;
+                for (char ch: w) {
+                    int c = ch - 'a';
+                    float cx = keys[2 * c], cy = keys[2 * c + 1];
+                    if (!std::isfinite(cx) || !std::isfinite(cy)) {
+                        ok = false;
+                        break;
+                    }
+                    if (!ideal.empty() && ideal.back().x == cx && ideal.back().y == cy) continue;
+                    ideal.push_back({cx, cy});
+                }
+                if (!ok || ideal.size() < 2) continue;
+                float lw = pathLen(ideal);
+                if (lw < 0.35f * L || lw > 2.8f * L) continue;
+                std::vector<P> ri = resample(ideal, N);
+                float sum = 0;
+                for (int k = 0; k < N; ++k) sum += std::hypot(user[k].x - ri[k].x, user[k].y - ri[k].y);
+                float d = sum / (float) N / kw;
+                if (d > 1.6f) continue;
+                cands.push_back({d, idx});
+            }
+        }
+    }
+    std::sort(cands.begin(), cands.end(), [](const Cand &x, const Cand &y) { return x.d < y.d; });
+    if (kind == 0) {
+        size_t top = std::min<size_t>(cands.size(), 40);
+        std::vector<std::pair<float, uint32_t>> sc;
+        for (size_t i = 0; i < top; ++i)
+            sc.push_back({cands[i].d + 0.08f * std::log10(1.f + (float) cands[i].idx), cands[i].idx});
+        std::sort(sc.begin(), sc.end());
+        for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i) out.push_back(lex->words[sc[i].second]);
+    } else {
+        size_t top = std::min<size_t>(cands.size(), 25);
+        std::vector<std::pair<float, std::string>> sc;
+        std::lock_guard<std::mutex> q(g_queryMutex);
+        auto *ime = queryIme();
+        for (size_t i = 0; i < top; ++i) {
+            const std::string &w = lex->words[cands[i].idx];
+            float quality = -10.f;
+            if (ime) {
+                libime::PinyinContext ctx(ime);
+                ctx.type(w);
+                const auto &c = ctx.candidates();
+                if (!c.empty()) {
+                    std::string t = c[0].toString();
+                    size_t chars = 0;
+                    for (unsigned char ch: t) {
+                        if ((ch & 0xC0) != 0x80) ++chars;
+                    }
+                    if (chars == 0) chars = 1;
+                    quality = c[0].score() / (float) chars;
+                }
+            }
+            sc.push_back({quality - 2.5f * cands[i].d, w});
+        }
+        std::sort(sc.begin(), sc.end(),
+                  [](const std::pair<float, std::string> &x, const std::pair<float, std::string> &y) {
+                      return x.first > y.first;
+                  });
+        for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i) out.push_back(sc[i].second);
+    }
+    return out;
+}
+} // namespace glide
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_org_fcitx_fcitx5_android_core_PinyinNative_glideSetEnglish(JNIEnv *env, jclass clazz, jstring words) {
+    const char *chars = env->GetStringUTFChars(words, nullptr);
+    std::string all(chars ? chars : "");
+    if (chars) env->ReleaseStringUTFChars(words, chars);
+    glide::Lex tmp;
+    std::istringstream ss(all);
+    std::string line;
+    while (std::getline(ss, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        glide::lexAdd(tmp, line);
+    }
+    tmp.ready = true;
+    std::lock_guard<std::mutex> g(glide::g_mutex);
+    glide::g_en = std::move(tmp);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_org_fcitx_fcitx5_android_core_PinyinNative_glideBuildPinyin(JNIEnv *env, jclass clazz, jstring tmpPath) {
+    {
+        std::lock_guard<std::mutex> g(glide::g_mutex);
+        if (glide::g_py.ready) return JNI_TRUE;
+    }
+    const char *pc = env->GetStringUTFChars(tmpPath, nullptr);
+    std::string path(pc ? pc : "");
+    if (pc) env->ReleaseStringUTFChars(tmpPath, pc);
+    try {
+        std::lock_guard<std::mutex> q(g_queryMutex);
+        auto *ime = queryIme();
+        if (!ime) return JNI_FALSE;
+        {
+            std::ofstream out(path, std::ios::out | std::ios::binary);
+            ime->dict()->save(libime::PinyinDictionary::SystemDict, out, libime::PinyinDictFormat::Text);
+        }
+        std::unordered_set<std::string> seen;
+        {
+            std::ifstream in(path);
+            std::string line;
+            while (std::getline(in, line)) {
+                size_t sp = line.find_first_of(" \t");
+                if (sp == std::string::npos) continue;
+                int syl = 1;
+                std::string letters;
+                bool ok = true;
+                for (size_t i = 0; i < sp; ++i) {
+                    char c = line[i];
+                    if (c == '\'') {
+                        ++syl;
+                    } else if (c >= 'a' && c <= 'z') {
+                        letters.push_back(c);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (!ok || letters.size() < 2 || syl > 4) continue;
+                seen.insert(letters);
+            }
+        }
+        std::remove(path.c_str());
+        glide::Lex tmp;
+        for (const auto &w: seen) glide::lexAdd(tmp, w);
+        tmp.ready = true;
+        std::lock_guard<std::mutex> g(glide::g_mutex);
+        glide::g_py = std::move(tmp);
+        return JNI_TRUE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_org_fcitx_fcitx5_android_core_PinyinNative_glideDecode(JNIEnv *env, jclass clazz, jint kind,
+                                                           jfloatArray ptsArr, jfloatArray keysArr,
+                                                           jint maxResults) {
+    std::vector<std::string> results;
+    try {
+        jsize n = env->GetArrayLength(ptsArr);
+        std::vector<float> pts(n);
+        env->GetFloatArrayRegion(ptsArr, 0, n, pts.data());
+        jsize m = env->GetArrayLength(keysArr);
+        std::vector<float> keys(m);
+        env->GetFloatArrayRegion(keysArr, 0, m, keys.data());
+        results = glide::decodeImpl(kind, pts, keys, maxResults);
+    } catch (...) {
+    }
+    jclass strCls = env->FindClass("java/lang/String");
+    jobjectArray arr = env->NewObjectArray((jsize) results.size(), strCls, nullptr);
+    for (size_t i = 0; i < results.size(); ++i) {
+        env->SetObjectArrayElement(arr, (jsize) i, env->NewStringUTF(results[i].c_str()));
+    }
+    return arr;
 }
 
 extern "C"

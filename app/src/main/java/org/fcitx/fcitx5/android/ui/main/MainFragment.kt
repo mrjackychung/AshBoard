@@ -121,14 +121,16 @@ class MainFragment : PaddingPreferenceFragment() {
             }
             addCategory("AshBoard 手写 / Handwriting") {
                 addPreference(
-                    androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
-                        key = "ash_keyboard_handwriting_ui"
+                    androidx.preference.ListPreference(requireContext()).apply {
+                        key = "ash_slide_mode_ui"
                         isPersistent = false
-                        title = "键盘手写"
-                        summary = "在字母键上滑动即可手写；开启后字母键上滑符号会被手写取代（符号请长按输入）"
-                        isChecked = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
+                        title = "字母键上滑动"
+                        entries = arrayOf("滑行输入", "手写输入", "关闭")
+                        entryValues = arrayOf("2", "1", "0")
+                        value = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.mode().toString()
+                        summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
                         setOnPreferenceChangeListener { _, newValue ->
-                            org.fcitx.fcitx5.android.input.handwriting.HandwritingState.set(newValue as Boolean)
+                            org.fcitx.fcitx5.android.input.handwriting.HandwritingState.set((newValue as String).toInt())
                             true
                         }
                     }

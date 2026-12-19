@@ -107,7 +107,7 @@ class InputView(
         context,
         theme,
         InkRecognizerHelper(context) { org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.handwritingModel.getValue() },
-        { org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled() },
+        { org.fcitx.fcitx5.android.input.handwriting.HandwritingState.mode() },
         { text -> service.commitText(text) },
         { previous, next ->
             service.currentInputConnection?.let { ic ->
@@ -116,7 +116,10 @@ class InputView(
                 ic.commitText(next, 1)
                 ic.endBatchEdit()
             }
-        }
+        },
+        { fcitx.runImmediately { inputMethodEntryCached.languageCode.startsWith("zh") } },
+        { letters -> fcitx.launchOnReady { api -> for (c in letters) api.sendKey(c) } },
+        { n -> fcitx.launchOnReady { api -> repeat(n) { api.sendKey("BackSpace") } } }
     ).apply { id = android.view.View.generateViewId() }
 
     private val oneHandedList = android.widget.LinearLayout(context).apply {
@@ -169,7 +172,8 @@ class InputView(
     private var panelConfig = ""
 
     private fun handwritingOn(): Boolean =
-        org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled()
+        org.fcitx.fcitx5.android.input.handwriting.HandwritingState.mode() !=
+            org.fcitx.fcitx5.android.input.handwriting.HandwritingState.OFF
 
     private fun performPanelAction(id: String) {
         when (id) {
@@ -186,7 +190,12 @@ class InputView(
                 android.view.KeyEvent.KEYCODE_Z, ctrl = true, shift = true
             )
             "handwriting" -> {
-                org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle()
+                val m = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.cycle()
+                android.widget.Toast.makeText(
+                    context,
+                    org.fcitx.fcitx5.android.input.handwriting.HandwritingState.label(m),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
                 kawaiiBar.refreshHandwritingButton()
                 rebuildOneHandedPanel()
             }

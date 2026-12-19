@@ -38,6 +38,16 @@ object TypoAssist {
     @Volatile
     var listener: Listener? = null
 
+    @Volatile
+    private var extra: List<String> = emptyList()
+    private var computed: List<String> = emptyList()
+
+    /** words offered by glide typing as alternatives; cleared when the preedit becomes empty */
+    fun setExtra(words: List<String>) {
+        extra = words
+        publish(computed)
+    }
+
     private const val TOUCH_WEIGHT = 1.0f
     private const val SCORE_MARGIN = 4.0f
     private const val MIN_RATIO = 0.1f
@@ -56,8 +66,10 @@ object TypoAssist {
     }
 
     private fun publish(list: List<String>) {
-        suggestions = list
-        main.post { listener?.onSuggestions(list) }
+        computed = list
+        val merged = (extra + list).distinct()
+        suggestions = merged
+        main.post { listener?.onSuggestions(merged) }
     }
 
     /** Called whenever the pinyin preedit changes. */
@@ -66,6 +78,7 @@ object TypoAssist {
         version++
         val v = version
         if (raw.isEmpty()) {
+            extra = emptyList()
             synchronized(taps) { taps.clear() }
             publish(emptyList())
             return

@@ -82,8 +82,13 @@ class IdleUi(
         contentDescription = "Handwriting on/off"
     }
 
-    fun setHandwritingState(on: Boolean) {
-        handwritingToggleButton.alpha = if (on) 1f else 0.35f
+    fun setSlideMode(mode: Int) {
+        handwritingToggleButton.setIcon(
+            if (mode == org.fcitx.fcitx5.android.input.handwriting.HandwritingState.GLIDE) R.drawable.ic_glide
+            else R.drawable.ic_edit_pen
+        )
+        handwritingToggleButton.alpha =
+            if (mode == org.fcitx.fcitx5.android.input.handwriting.HandwritingState.OFF) 0.35f else 1f
     }
 
     val cursorQuickButton = ToolButton(ctx, R.drawable.ic_cursor_move, theme).apply {
