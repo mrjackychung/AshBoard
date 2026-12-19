@@ -128,6 +128,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private inline fun switchKeepingTyped(block: () -> Unit) {
         val letters = typedLetters()
+        SwitchCarry.arm(letters)
         block()
         for (ch in letters) {
             sendKeyToFcitxChar(ch, 0, 0, false, -1)

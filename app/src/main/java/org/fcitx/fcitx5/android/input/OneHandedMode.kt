@@ -18,7 +18,7 @@ object OneHandedMode {
     const val MIN_HEIGHT = 0.7f
     const val MAX_HEIGHT = 1.4f
     const val MAX_LIFT = 0.15f
-    private const val ENTER_MARGIN = 0.22f
+    private const val ENTER_MARGIN = 0.18f
 
     fun interface Listener {
         fun onChange()

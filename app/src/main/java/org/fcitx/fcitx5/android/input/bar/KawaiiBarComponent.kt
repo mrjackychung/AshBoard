@@ -308,6 +308,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             clipboardQuickButton.setOnClickListener {
                 windowManager.attachWindow(ClipboardWindow())
             }
+            cursorQuickButton.setOnClickListener {
+                windowManager.attachWindow(org.fcitx.fcitx5.android.input.editing.TextEditingWindow())
+            }
             setHandwritingState(handwritingEnabled())
             handwritingToggleButton.setOnClickListener {
                 setHandwritingState(org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle())

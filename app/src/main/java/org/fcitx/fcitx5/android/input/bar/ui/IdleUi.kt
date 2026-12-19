@@ -85,6 +85,10 @@ class IdleUi(
         handwritingToggleButton.alpha = if (on) 1f else 0.35f
     }
 
+    val cursorQuickButton = ToolButton(ctx, R.drawable.ic_cursor_move, theme).apply {
+        contentDescription = "Cursor"
+    }
+
     val clipboardQuickButton = ToolButton(ctx, R.drawable.ic_clipboard, theme).apply {
         contentDescription = ctx.getString(R.string.clipboard)
     }
@@ -92,7 +96,7 @@ class IdleUi(
     /** in one-handed mode the buttons live in the side panel, so hide them in the bar */
     fun setOneHandedLayout(on: Boolean) {
         val v = if (on) View.GONE else View.VISIBLE
-        clipboardQuickButton.visibility = v
+        // clipboard and cursor stay on the top bar in one-handed mode
         handwritingToggleButton.visibility = v
         menuButton.visibility = v
         hideKeyboardButton.visibility = v
@@ -148,8 +152,12 @@ class IdleUi(
             before(hideKeyboardButton)
             centerVertically()
         })
-        add(handwritingToggleButton, lParams(size, size) {
+        add(cursorQuickButton, lParams(size, size) {
             before(clipboardQuickButton)
+            centerVertically()
+        })
+        add(handwritingToggleButton, lParams(size, size) {
+            before(cursorQuickButton)
             centerVertically()
         })
         add(animator, lParams(matchConstraints, matchParent) {

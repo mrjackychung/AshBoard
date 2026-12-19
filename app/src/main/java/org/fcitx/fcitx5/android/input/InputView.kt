@@ -248,10 +248,24 @@ class InputView(
         context,
         uiTheme,
         { keyboardHeightPx },
+        { org.fcitx.fcitx5.android.input.handwriting.HandwritingState.enabled() },
+        {
+            val on = org.fcitx.fcitx5.android.input.handwriting.HandwritingState.toggle()
+            kawaiiBar.refreshHandwritingButton()
+            android.widget.Toast.makeText(
+                context, if (on) "手写已开启" else "手写已关闭", android.widget.Toast.LENGTH_SHORT
+            ).show()
+        },
+        { if (OneHandedMode.mode == OneHandedMode.OFF) OneHandedMode.enter() else OneHandedMode.swapSide() },
+        {
+            hideResizeOverlay()
+            windowManager.attachWindow(org.fcitx.fcitx5.android.input.status.StatusAreaWindow())
+        },
         { hideResizeOverlay() }
     ).apply { visibility = GONE }
 
     fun showResizeOverlay() {
+        resizeOverlay.refreshLabels()
         resizeOverlay.visibility = VISIBLE
         resizeOverlay.bringToFront()
     }
@@ -520,7 +534,8 @@ class InputView(
         } else {
             oneHandedPanel.visibility = GONE
         }
-        val cols = maxOf(1, extra / dp(42))
+        val itemCount = PanelActions.enabledIds().size
+        val cols = minOf(maxOf(1, (itemCount + 5) / 6), maxOf(1, extra / dp(42)))
         if (PanelActions.stored() != panelConfig || cols != panelCols) {
             panelCols = cols
             rebuildOneHandedPanel()

@@ -232,7 +232,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
             is FcitxEvent.CommitStringEvent -> {
-                commitText(event.data.text, event.data.cursor)
+                if (!org.fcitx.fcitx5.android.core.SwitchCarry.shouldDrop(event.data.text)) {
+                    commitText(event.data.text, event.data.cursor)
+                }
             }
             is FcitxEvent.KeyEvent -> event.data.let event@{
                 if (it.states.virtual) {

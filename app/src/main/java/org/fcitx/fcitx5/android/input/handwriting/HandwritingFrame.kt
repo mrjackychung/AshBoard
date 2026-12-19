@@ -51,9 +51,10 @@ class HandwritingFrame(
     private var downOnLetter = false
     private var downOnStrip = false
     private var lastUpAt = 0L
+    private var dotsSinceStroke = 0
 
-    private val slop = dp(14f)
-    private val gapMs = 650L
+    private val slop = dp(20f)
+    private val gapMs = 500L
     private val handler = Handler(Looper.getMainLooper())
     private val recognizeRunnable = Runnable { recognizeNow() }
 
@@ -177,7 +178,24 @@ class HandwritingFrame(
         return find(this, x, y)
     }
 
+    /** a following stroke of the same character starts close to what was already written */
+    private fun nearStrokes(x: Float, y: Float): Boolean {
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (s in strokes) for (p in s) {
+            if (p.x < minX) minX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.x > maxX) maxX = p.x
+            if (p.y > maxY) maxY = p.y
+        }
+        val m = dp(70f)
+        return x >= minX - m && x <= maxX + m && y >= minY - m && y <= maxY + m
+    }
+
     private fun clearAll() {
+        dotsSinceStroke = 0
         handler.removeCallbacks(recognizeRunnable)
         strokes.clear()
         current = null
@@ -228,7 +246,10 @@ class HandwritingFrame(
                 downOnStrip = strip.visibility == View.VISIBLE && ev.y <= strip.bottom
                 if (downOnStrip) return false
                 if (recognized) clearAll()
-                val continuing = strokes.isNotEmpty() && (ev.eventTime - lastUpAt) < gapMs
+                val continuing = strokes.isNotEmpty() &&
+                    (ev.eventTime - lastUpAt) < gapMs &&
+                    dotsSinceStroke < 2 &&
+                    nearStrokes(ev.x, ev.y)
                 if (continuing) {
                     // next stroke of the same character, even a tiny dot
                     handler.removeCallbacks(recognizeRunnable)
@@ -282,7 +303,15 @@ class HandwritingFrame(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 addPoint(ev.x, ev.y, ev.eventTime)
-                lastUpAt = ev.eventTime
+                val stroke = current
+                val isDot = stroke != null && stroke.size > 0 &&
+                    hypot(stroke.last().x - stroke.first().x, stroke.last().y - stroke.first().y) < dp(10f)
+                if (isDot) {
+                    dotsSinceStroke++
+                } else {
+                    dotsSinceStroke = 0
+                    lastUpAt = ev.eventTime
+                }
                 current = null
                 writing = false
                 handler.postDelayed(recognizeRunnable, gapMs)

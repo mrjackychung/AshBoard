@@ -22,7 +22,7 @@ object PanelActions {
         Action("hide", "收起键盘 Hide", R.drawable.ic_baseline_arrow_drop_down_24)
     )
 
-    const val DEFAULT = "clipboard,hanhant,cursor,undo,redo,resize,handwriting,swap,full,more"
+    const val DEFAULT = "hanhant,undo,redo,resize"
 
     fun byId(id: String): Action? = all.firstOrNull { it.id == id }
 

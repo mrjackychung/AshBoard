@@ -23,6 +23,10 @@ class ResizeOverlay(
     context: Context,
     theme: Theme,
     private val baseHeightPx: () -> Int,
+    private val handwritingOn: () -> Boolean,
+    private val onToggleHandwriting: () -> Unit,
+    private val onSwapSide: () -> Unit,
+    private val onMore: () -> Unit,
     private val onDone: () -> Unit
 ) : FrameLayout(context) {
 
@@ -55,12 +59,12 @@ class ResizeOverlay(
     private var lastX = 0f
     private var lastY = 0f
 
-    private fun chip(label: String, action: () -> Unit) = TextView(context).apply {
+    private fun chip(label: String, small: Boolean = false, action: () -> Unit) = TextView(context).apply {
         text = label
-        textSize = 16f
+        textSize = if (small) 14f else 16f
         setTextColor(chipText)
         gravity = Gravity.CENTER
-        setPadding(dp(26), dp(12), dp(26), dp(12))
+        if (small) setPadding(dp(14), dp(9), dp(14), dp(9)) else setPadding(dp(22), dp(11), dp(22), dp(11))
         background = GradientDrawable().apply {
             setColor(chipColor)
             cornerRadius = dp(40f)
@@ -69,6 +73,15 @@ class ResizeOverlay(
         setOnClickListener { action() }
     }
 
+    private fun wrap() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+
+    private lateinit var handwritingChip: TextView
+
+    private fun handwritingLabel() = if (handwritingOn()) "✎ 手写 开" else "✎ 手写 关"
+
     init {
         setWillNotDraw(false)
         setBackgroundColor((theme.keyboardColor and 0x00ffffff) or 0xB8000000.toInt())
@@ -76,11 +89,18 @@ class ResizeOverlay(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        column.addView(
-            chip("↻  重置 / Reset") { OneHandedMode.reset() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = dp(14) }
-        )
+        val extras = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        handwritingChip = chip(handwritingLabel(), small = true) {
+            onToggleHandwriting()
+            handwritingChip.text = handwritingLabel()
+        }
+        extras.addView(handwritingChip, wrap().apply { marginEnd = dp(8) })
+        extras.addView(chip("⇄ 切换左右", small = true) { onSwapSide() }, wrap().apply { marginEnd = dp(8) })
+        extras.addView(chip("⋯ 更多", small = true) { onMore() }, wrap())
+        column.addView(extras, wrap().apply { bottomMargin = dp(10) })
         column.addView(
             ImageView(context).apply {
                 setImageResource(R.drawable.ic_open_with)
@@ -93,12 +113,18 @@ class ResizeOverlay(
             },
             LinearLayout.LayoutParams(dp(52), dp(52))
         )
-        column.addView(
-            chip("✓  完成 / Done") { onDone() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(14) }
-        )
+        val bottom = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        bottom.addView(chip("↻ 重置") { OneHandedMode.reset() }, wrap().apply { marginEnd = dp(12) })
+        bottom.addView(chip("✓ 完成") { onDone() }, wrap())
+        column.addView(bottom, wrap().apply { topMargin = dp(10) })
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+    }
+
+    fun refreshLabels() {
+        handwritingChip.text = handwritingLabel()
     }
 
     override fun onDraw(c: Canvas) {
