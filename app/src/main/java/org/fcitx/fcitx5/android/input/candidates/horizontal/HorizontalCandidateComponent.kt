@@ -89,7 +89,13 @@ class HorizontalCandidateComponent :
     private var synthStart = 0
     private var synthCount = 0
 
+    /** when non-null maps adapter position to real candidate index (-1 synthetic, -2 stroke chip) */
+    private var indexMap: IntArray? = null
+
     init {
+        org.fcitx.fcitx5.android.input.stroke.StrokeFilter.listener = {
+            lastData?.let { render(it) }
+        }
         org.fcitx.fcitx5.android.input.typo.TypoAssist.listener =
             org.fcitx.fcitx5.android.input.typo.TypoAssist.Listener { list ->
                 suggestions = list
@@ -98,7 +104,13 @@ class HorizontalCandidateComponent :
     }
 
     /** maps adapter position to the real candidate index, or -1 for a synthetic suggestion */
-    private fun realIndex(position: Int): Int = when {
+    private fun realIndex(position: Int): Int {
+        val m = indexMap
+        if (m != null) return if (position in m.indices) m[position] else -1
+        return realIndexPlain(position)
+    }
+
+    private fun realIndexPlain(position: Int): Int = when {
         synthCount == 0 -> position
         position < synthStart -> position
         position < synthStart + synthCount -> -1
@@ -115,7 +127,9 @@ class HorizontalCandidateComponent :
                 }
                 holder.itemView.setOnClickListener {
                     val real = realIndex(holder.idx)
-                    if (real < 0) {
+                    if (real == -2) {
+                        org.fcitx.fcitx5.android.input.stroke.StrokeFilter.clear()
+                    } else if (real < 0) {
                         inputView.commitSuggestion(holder.candidate.text)
                     } else {
                         fcitx.launchOnReady { it.select(real) }
@@ -205,7 +219,15 @@ class HorizontalCandidateComponent :
         var total = data.total
         synthStart = 0
         synthCount = 0
-        if (candidates.isNotEmpty() && suggestions.isNotEmpty()) {
+        indexMap = null
+        val strokeFilter = org.fcitx.fcitx5.android.input.stroke.StrokeFilter
+        if (strokeFilter.active) {
+            val items = strokeFilter.result
+            val chip = org.fcitx.fcitx5.android.core.CandidateWord("", strokeFilter.display(), "✕")
+            candidates = (listOf(chip) + items.map { it.word }).toTypedArray()
+            indexMap = IntArray(candidates.size) { if (it == 0) -2 else items[it - 1].index }
+            total = candidates.size
+        } else if (candidates.isNotEmpty() && suggestions.isNotEmpty()) {
             val extra = suggestions
                 .filter { s -> candidates.none { it.text == s } }
                 .map { org.fcitx.fcitx5.android.core.CandidateWord("", it, "≈") }

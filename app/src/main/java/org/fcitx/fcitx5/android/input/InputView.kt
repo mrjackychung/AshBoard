@@ -119,7 +119,18 @@ class InputView(
         },
         { fcitx.runImmediately { inputMethodEntryCached.languageCode.startsWith("zh") } },
         { letters -> fcitx.launchOnReady { api -> for (c in letters) api.sendKey(c) } },
-        { n -> fcitx.launchOnReady { api -> repeat(n) { api.sendKey("BackSpace") } } }
+        { n -> fcitx.launchOnReady { api -> repeat(n) { api.sendKey("BackSpace") } } },
+        {
+            fcitx.runImmediately {
+                inputMethodEntryCached.languageCode.startsWith("zh") &&
+                    (inputPanelCached.preedit.strings.joinToString("").isNotEmpty() ||
+                        clientPreeditCached.strings.joinToString("").isNotEmpty())
+            }
+        },
+        { c ->
+            val preedit = fcitx.runImmediately { inputPanelCached.preedit.strings.joinToString("") }
+            org.fcitx.fcitx5.android.input.stroke.StrokeFilter.addStroke(c, context, fcitx, preedit)
+        }
     ).apply { id = android.view.View.generateViewId() }
 
     private val oneHandedList = android.widget.LinearLayout(context).apply {
@@ -605,6 +616,9 @@ class InputView(
             is FcitxEvent.InputPanelEvent -> {
                 preeditEmptyState.updatePreeditEmptyState(preedit = it.data.preedit)
                 org.fcitx.fcitx5.android.input.typo.TypoAssist.onPreedit(
+                    it.data.preedit.strings.joinToString("")
+                )
+                org.fcitx.fcitx5.android.input.stroke.StrokeFilter.onPreedit(
                     it.data.preedit.strings.joinToString("")
                 )
                 broadcaster.onInputPanelUpdate(it.data)

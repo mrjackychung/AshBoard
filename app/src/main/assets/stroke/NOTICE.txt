@@ -1,0 +1,5 @@
+Stroke order data (first six strokes of each character) is derived from rime-stroke
+(https://github.com/rime/rime-stroke), licensed under LGPL-3.0.
+The main table of rime-stroke originates from the CNS11643 Chinese Standard Interchange Code
+(National Development Council, Taiwan), the supplementary table from the Peking University Chinese Forum.
+h = horizontal, s = vertical, p = left-falling, n = right-falling or dot, z = turning (incl. hooks).

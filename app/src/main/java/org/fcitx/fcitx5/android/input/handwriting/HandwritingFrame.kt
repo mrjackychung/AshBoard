@@ -19,6 +19,7 @@ import android.widget.TextView
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
+import org.fcitx.fcitx5.android.input.stroke.StrokeClassifier
 import org.fcitx.fcitx5.android.input.typo.Tap
 import org.fcitx.fcitx5.android.input.typo.TouchBias
 import org.fcitx.fcitx5.android.input.typo.TypoAssist
@@ -40,7 +41,9 @@ class HandwritingFrame(
     private val replace: (String, String) -> Unit,
     private val isChinese: () -> Boolean,
     private val sendLetters: (String) -> Unit,
-    private val backspaceLetters: (Int) -> Unit
+    private val backspaceLetters: (Int) -> Unit,
+    private val hasPinyinPreedit: () -> Boolean,
+    private val onFilterStroke: (Char) -> Unit
 ) : FrameLayout(context) {
 
     private val strokes = mutableListOf<MutableList<InkPoint>>()
@@ -56,6 +59,8 @@ class HandwritingFrame(
     private var lastUpAt = 0L
     private var dotsSinceStroke = 0
     private var gliding = false
+    private var filterMode = false
+    private var filterSessionUntil = 0L
 
     private val slop = dp(20f)
     private val gapMs = 500L
@@ -253,6 +258,14 @@ class HandwritingFrame(
                 downOnStrip = false
                 if (downOnStrip) return false
                 if (recognized) clearAll()
+                if (mode == HandwritingState.HANDWRITING && ev.eventTime < filterSessionUntil &&
+                    hasPinyinPreedit()
+                ) {
+                    // next stroke of the stroke filter, even a tiny dot
+                    writing = true
+                    filterMode = true
+                    return true
+                }
                 val continuing = mode == HandwritingState.HANDWRITING && strokes.isNotEmpty() &&
                     (ev.eventTime - lastUpAt) < gapMs &&
                     dotsSinceStroke < 2 &&
@@ -267,11 +280,17 @@ class HandwritingFrame(
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
-                val threshold = if (mode == HandwritingState.GLIDE) dp(12f) else slop
+                val filtering = mode == HandwritingState.HANDWRITING && hasPinyinPreedit()
+                val threshold = when {
+                    mode == HandwritingState.GLIDE -> dp(12f)
+                    filtering -> dp(14f)
+                    else -> slop
+                }
                 if (downOnLetter && !downOnStrip && !writing && ev.pointerCount == 1 &&
                     hypot(ev.x - downX, ev.y - downY) > threshold
                 ) {
                     clearAll()
+                    filterMode = filtering
                     gliding = mode == HandwritingState.GLIDE
                     beginStroke(downX, downY, downT)
                     addPoint(ev.x, ev.y, ev.eventTime)
@@ -318,6 +337,10 @@ class HandwritingFrame(
                     gliding = false
                     if (ev.actionMasked == MotionEvent.ACTION_UP) finishGlide() else clearAll()
                     invalidate()
+                    return true
+                }
+                if (filterMode) {
+                    finishFilterStroke(ev.eventTime, ev.actionMasked == MotionEvent.ACTION_UP)
                     return true
                 }
                 val stroke = current
@@ -369,6 +392,26 @@ class HandwritingFrame(
         arr[52] = if (n > 0) wSum / n else 0f
         arr[53] = if (n > 0) hSum / n else 0f
         return arr
+    }
+
+    private fun finishFilterStroke(now: Long, ok: Boolean) {
+        val stroke = current
+        current = null
+        writing = false
+        filterMode = false
+        if (ok && stroke != null && stroke.isNotEmpty()) {
+            onFilterStroke(StrokeClassifier.classify(stroke, dp(1f)))
+            filterSessionUntil = now + 700
+        }
+        invalidate()
+        // let the finger see the stroke for a moment, then fade it
+        handler.postDelayed({
+            if (!writing) {
+                strokes.clear()
+                current = null
+                invalidate()
+            }
+        }, 450)
     }
 
     private fun finishGlide() {
