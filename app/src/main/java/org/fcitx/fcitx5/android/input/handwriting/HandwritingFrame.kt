@@ -60,6 +60,7 @@ class HandwritingFrame(
     private var dotsSinceStroke = 0
     private var gliding = false
     private var filterMode = false
+    private var downLetter: Char? = null
     private var filterSessionUntil = 0L
 
     private val slop = dp(20f)
@@ -258,8 +259,11 @@ class HandwritingFrame(
                 downOnStrip = false
                 if (downOnStrip) return false
                 if (recognized) clearAll()
-                if (mode == HandwritingState.HANDWRITING && ev.eventTime < filterSessionUntil &&
-                    hasPinyinPreedit()
+                val dkey = keyUnder(ev.x, ev.y)
+                downLetter = (dkey?.def as? KeyDef.Appearance.AltText)?.displayText
+                    ?.lowercase()?.singleOrNull()?.takeIf { it in 'a'..'z' }
+                if (mode == HandwritingState.HANDWRITING && dkey != null &&
+                    ev.eventTime < filterSessionUntil && hasPinyinPreedit() && nearStrokes(ev.x, ev.y)
                 ) {
                     // next stroke of the stroke filter, even a tiny dot
                     writing = true
@@ -283,7 +287,7 @@ class HandwritingFrame(
                 val filtering = mode == HandwritingState.HANDWRITING && hasPinyinPreedit()
                 val threshold = when {
                     mode == HandwritingState.GLIDE -> dp(12f)
-                    filtering -> dp(14f)
+                    filtering -> dp(18f)
                     else -> slop
                 }
                 if (downOnLetter && !downOnStrip && !writing && ev.pointerCount == 1 &&
@@ -399,9 +403,19 @@ class HandwritingFrame(
         current = null
         writing = false
         filterMode = false
-        if (ok && stroke != null && stroke.isNotEmpty()) {
-            onFilterStroke(StrokeClassifier.classify(stroke, dp(1f)))
-            filterSessionUntil = now + 700
+        val cls = if (ok && stroke != null && stroke.isNotEmpty()) {
+            StrokeClassifier.classify(stroke, dp(1f))
+        } else {
+            null
+        }
+        if (cls != null) {
+            onFilterStroke(cls)
+            filterSessionUntil = now + 500
+        } else {
+            // not a deliberate stroke after all: it was a (sloppy) key press, so type the letter
+            filterSessionUntil = 0L
+            downLetter?.let { sendLetters(it.toString()) }
+            strokes.clear()
         }
         invalidate()
         // let the finger see the stroke for a moment, then fade it

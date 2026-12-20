@@ -136,6 +136,20 @@ class MainFragment : PaddingPreferenceFragment() {
                     }
                 )
                 addPreference(
+                    androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
+                        key = "ash_stroke_filter_ui"
+                        isPersistent = false
+                        title = "笔画筛选"
+                        summary = "手写模式下，打完拼音后画目标字的前几笔来筛选候选字"
+                        isChecked = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeFilter.getValue()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeFilter.setValue(newValue as Boolean)
+                            if (newValue == false) org.fcitx.fcitx5.android.input.stroke.StrokeFilter.clear()
+                            true
+                        }
+                    }
+                )
+                addPreference(
                     androidx.preference.ListPreference(requireContext()).apply {
                         key = "ash_handwriting_model_ui"
                         isPersistent = false

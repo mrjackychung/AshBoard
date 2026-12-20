@@ -121,6 +121,7 @@ class InputView(
         { letters -> fcitx.launchOnReady { api -> for (c in letters) api.sendKey(c) } },
         { n -> fcitx.launchOnReady { api -> repeat(n) { api.sendKey("BackSpace") } } },
         {
+            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeFilter.getValue() &&
             fcitx.runImmediately {
                 inputMethodEntryCached.languageCode.startsWith("zh") &&
                     (inputPanelCached.preedit.strings.joinToString("").isNotEmpty() ||
