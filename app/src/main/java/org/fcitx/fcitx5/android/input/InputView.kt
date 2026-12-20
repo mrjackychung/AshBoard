@@ -218,13 +218,37 @@ class InputView(
     }
 
     private var panelCols = 1
+    private var hanHantView: android.widget.TextView? = null
+
+    /** the script currently in use is bright, the other one is grey */
+    private fun refreshHanHantLabel() {
+        val tv = hanHantView ?: return
+        val traditional = try {
+            fcitx.runImmediately {
+                org.fcitx.fcitx5.android.input.typo.SimpTrad.converterOn(statusAreaActionsCached)
+            }
+        } catch (_: Throwable) {
+            false
+        }
+        val bright = uiTheme.altKeyTextColor
+        val grey = (bright and 0x00ffffff) or 0x59000000
+        val sp = android.text.SpannableString("简繁")
+        sp.setSpan(
+            android.text.style.ForegroundColorSpan(if (traditional) grey else bright),
+            0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        sp.setSpan(
+            android.text.style.ForegroundColorSpan(if (traditional) bright else grey),
+            1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        tv.text = sp
+    }
 
     private fun makePanelView(action: PanelActions.Action): android.view.View {
         val id = action.id
         return if (action.icon == 0) {
             android.widget.TextView(context).apply {
-                text = "简繁"
-                textSize = 13f
+                textSize = 14f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = android.view.Gravity.CENTER
                 setTextColor(uiTheme.altKeyTextColor)
@@ -233,7 +257,13 @@ class InputView(
                 background = org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable(
                     uiTheme.keyPressHighlightColor
                 )
-                setOnClickListener { performPanelAction(id) }
+                setOnClickListener {
+                    performPanelAction(id)
+                    // the engine updates its state asynchronously
+                    postDelayed({ refreshHanHantLabel() }, 300)
+                }
+                hanHantView = this
+                refreshHanHantLabel()
             }
         } else {
             ToolButton(context, action.icon, uiTheme).apply {
@@ -584,6 +614,7 @@ class InputView(
      */
     fun startInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean = false) {
         updateKeyboardSize()
+        refreshHanHantLabel()
         broadcaster.onStartInput(info, capFlags)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
         if (focusChangeResetKeyboard || !restarting) {

@@ -1286,7 +1286,7 @@ std::vector<P> resample(const std::vector<P> &in, int n) {
 }
 
 struct Cand {
-    float d;
+    float g;  // geometry score: path distance + start/end anchoring, lower is better
     uint32_t idx;
 };
 
@@ -1308,8 +1308,22 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
     for (int c = 0; c < 26; ++c) {
         float cx = keys[2 * c], cy = keys[2 * c + 1];
         if (!std::isfinite(cx) || !std::isfinite(cy)) continue;
-        if (std::hypot(cx - s.x, cy - s.y) < 1.7f * kw) starts.push_back(c);
-        if (std::hypot(cx - e.x, cy - e.y) < 1.7f * kw) ends.push_back(c);
+        if (std::hypot(cx - s.x, cy - s.y) < 1.15f * kw) starts.push_back(c);
+        if (std::hypot(cx - e.x, cy - e.y) < 1.4f * kw) ends.push_back(c);
+    }
+    if (starts.empty() || ends.empty()) {
+        // never leave the window empty: take the nearest key
+        float bs = 1e30f, be = 1e30f;
+        int cs = -1, ce = -1;
+        for (int c = 0; c < 26; ++c) {
+            float cx = keys[2 * c], cy = keys[2 * c + 1];
+            if (!std::isfinite(cx) || !std::isfinite(cy)) continue;
+            float ds = std::hypot(cx - s.x, cy - s.y), de = std::hypot(cx - e.x, cy - e.y);
+            if (ds < bs) { bs = ds; cs = c; }
+            if (de < be) { be = de; ce = c; }
+        }
+        if (starts.empty() && cs >= 0) starts.push_back(cs);
+        if (ends.empty() && ce >= 0) ends.push_back(ce);
     }
     const Lex *lex;
     {
@@ -1343,16 +1357,19 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
                 for (int k = 0; k < N; ++k) sum += std::hypot(user[k].x - ri[k].x, user[k].y - ri[k].y);
                 float d = sum / (float) N / kw;
                 if (d > 1.6f) continue;
-                cands.push_back({d, idx});
+                // the finger touching down / lifting is the most reliable evidence: anchor on it
+                float ds = std::hypot(keys[2 * a] - s.x, keys[2 * a + 1] - s.y) / kw;
+                float de = std::hypot(keys[2 * b] - e.x, keys[2 * b + 1] - e.y) / kw;
+                cands.push_back({d + 0.6f * ds + 0.3f * de, idx});
             }
         }
     }
-    std::sort(cands.begin(), cands.end(), [](const Cand &x, const Cand &y) { return x.d < y.d; });
+    std::sort(cands.begin(), cands.end(), [](const Cand &x, const Cand &y) { return x.g < y.g; });
     if (kind == 0) {
         size_t top = std::min<size_t>(cands.size(), 40);
         std::vector<std::pair<float, uint32_t>> sc;
         for (size_t i = 0; i < top; ++i)
-            sc.push_back({cands[i].d + 0.08f * std::log10(1.f + (float) cands[i].idx), cands[i].idx});
+            sc.push_back({cands[i].g + 0.08f * std::log10(1.f + (float) cands[i].idx), cands[i].idx});
         std::sort(sc.begin(), sc.end());
         for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i) out.push_back(lex->words[sc[i].second]);
     } else {
@@ -1377,7 +1394,7 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
                     quality = c[0].score() / (float) chars;
                 }
             }
-            sc.push_back({quality - 2.5f * cands[i].d, w});
+            sc.push_back({quality - 3.5f * cands[i].g, w});
         }
         std::sort(sc.begin(), sc.end(),
                   [](const std::pair<float, std::string> &x, const std::pair<float, std::string> &y) {
