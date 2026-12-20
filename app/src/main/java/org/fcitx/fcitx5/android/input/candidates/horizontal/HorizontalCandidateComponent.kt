@@ -228,7 +228,16 @@ class HorizontalCandidateComponent :
             indexMap = IntArray(candidates.size) { if (it == 0) -2 else items[it - 1].index }
             total = candidates.size
         } else if (candidates.isNotEmpty() && suggestions.isNotEmpty()) {
+            // our own suggestions skip the engine's converter, so convert them when it is on
+            val trad = try {
+                fcitx.runImmediately { org.fcitx.fcitx5.android.input.typo.SimpTrad.converterOn(statusAreaActionsCached) }
+            } catch (_: Throwable) {
+                false
+            }
             val extra = suggestions
+                .map {
+                    if (trad) org.fcitx.fcitx5.android.input.typo.SimpTrad.toTraditional(inputView.context, it) else it
+                }
                 .filter { s -> candidates.none { it.text == s } }
                 .map { org.fcitx.fcitx5.android.core.CandidateWord("", it, "≈") }
             if (extra.isNotEmpty()) {
