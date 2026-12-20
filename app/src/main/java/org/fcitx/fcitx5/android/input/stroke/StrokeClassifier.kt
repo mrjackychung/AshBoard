@@ -34,9 +34,9 @@ object StrokeClassifier {
         val bc = hypot(c.x - b.x, c.y - b.y)
         val a1 = atan2(b.y - a.y, b.x - a.x)
         val a2 = atan2(c.y - b.y, c.x - b.x)
-        var turn = abs(a2 - a1)
+        var turn = abs(a2 - a1).toDouble()
         if (turn > PI) turn = 2 * PI - turn
-        val turnDeg = Math.toDegrees(turn.toDouble())
+        val turnDeg = Math.toDegrees(turn)
         if (maxD > 0.12f * len && turnDeg > 50.0 && ab > 0.12f * len && bc > dp * 8f) return 'z'
         val theta = Math.toDegrees(atan2(cy, cx).toDouble())
         return when {
