@@ -222,11 +222,15 @@ class InputView(
     private var hanHantView: android.widget.TextView? = null
 
     /** the script currently in use is bright, the other one is grey */
-    private fun refreshHanHantLabel() {
+    private fun refreshHanHantLabel(actions: Array<org.fcitx.fcitx5.android.core.Action>? = null) {
         val tv = hanHantView ?: return
         val traditional = try {
-            fcitx.runImmediately {
-                org.fcitx.fcitx5.android.input.typo.SimpTrad.converterOn(statusAreaActionsCached)
+            if (actions != null) {
+                org.fcitx.fcitx5.android.input.typo.SimpTrad.converterOn(actions)
+            } else {
+                fcitx.runImmediately {
+                    org.fcitx.fcitx5.android.input.typo.SimpTrad.converterOn(statusAreaActionsCached)
+                }
             }
         } catch (_: Throwable) {
             false
@@ -661,6 +665,7 @@ class InputView(
             is FcitxEvent.StatusAreaEvent -> {
                 punctuation.updatePunctuationMapping(it.data.actions)
                 broadcaster.onStatusAreaUpdate(it.data.actions)
+                refreshHanHantLabel(it.data.actions)
             }
             else -> {}
         }

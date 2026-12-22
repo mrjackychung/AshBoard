@@ -43,7 +43,14 @@ object SimpTrad {
     fun converterOn(actions: Array<Action>?): Boolean {
         if (actions == null) return false
         for (a in actions) {
-            if (a.name == "chttrans") return a.isChecked
+            if (a.name == "chttrans") {
+                // the engine signals the state through the icon, not through the checked flag
+                return when {
+                    a.icon.endsWith("chttrans-active") -> true
+                    a.icon.endsWith("chttrans-inactive") -> false
+                    else -> a.isChecked
+                }
+            }
             if (converterOn(a.menu)) return true
         }
         return false
