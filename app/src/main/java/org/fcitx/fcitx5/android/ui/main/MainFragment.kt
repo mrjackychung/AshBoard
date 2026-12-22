@@ -151,6 +151,21 @@ class MainFragment : PaddingPreferenceFragment() {
                 )
                 addPreference(
                     androidx.preference.ListPreference(requireContext()).apply {
+                        key = "ash_stroke_min_ui"
+                        isPersistent = false
+                        title = "笔画灵敏度"
+                        summary = "画多长才算一笔：越高越容易被认成笔画，越低越不容易误触"
+                        entries = arrayOf("高（约 0.4 厘米）", "标准（约 0.6 厘米）", "低（约 0.9 厘米）")
+                        entryValues = arrayOf("14", "20", "28")
+                        value = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeMinDp.getValue().toString()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeMinDp.setValue((newValue as String).toInt())
+                            true
+                        }
+                    }
+                )
+                addPreference(
+                    androidx.preference.ListPreference(requireContext()).apply {
                         key = "ash_handwriting_model_ui"
                         isPersistent = false
                         title = "手写识别语言"

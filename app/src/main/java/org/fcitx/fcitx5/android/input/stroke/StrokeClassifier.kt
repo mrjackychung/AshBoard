@@ -9,11 +9,11 @@ import kotlin.math.hypot
 /** Turns a drawn stroke into one of the five basic stroke classes h / s / p / n / z. */
 object StrokeClassifier {
     /** returns null when the movement is too small/uncertain to count as a deliberate stroke */
-    fun classify(pts: List<InkPoint>, dp: Float): Char? {
+    fun classify(pts: List<InkPoint>, dp: Float, minLenDp: Float = 24f): Char? {
         if (pts.size < 2) return null
         var len = 0f
         for (i in 1 until pts.size) len += hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
-        if (len < dp * 24f) return null
+        if (len < dp * minLenDp) return null
         val a = pts.first()
         val c = pts.last()
         val cx = c.x - a.x

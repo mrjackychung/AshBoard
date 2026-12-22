@@ -27,12 +27,17 @@ object StrokeFilter {
     @Volatile
     var listener: (() -> Unit)? = null
 
+    @Volatile
+    var computing: Boolean = false
+        private set
+
     private var preeditAtStart = ""
     private val main = Handler(Looper.getMainLooper())
 
     val active: Boolean get() = strokes.isNotEmpty()
 
-    fun display(): String = strokes.map { StrokeClassifier.symbol(it) }.joinToString("")
+    fun display(): String =
+        strokes.map { StrokeClassifier.symbol(it) }.joinToString("") + "·" + (if (computing) "…" else result.size.toString())
 
     private fun notifyChanged() {
         main.post { listener?.invoke() }
@@ -42,6 +47,7 @@ object StrokeFilter {
         if (strokes.isEmpty()) preeditAtStart = preedit
         strokes += c
         result = emptyList()
+        computing = true
         notifyChanged()
         recompute(context, fcitx)
     }
@@ -70,9 +76,12 @@ object StrokeFilter {
                 }
                 if (s == strokes) {
                     result = items
+                    computing = false
                     notifyChanged()
                 }
             } catch (t: Throwable) {
+                computing = false
+                notifyChanged()
                 Timber.w(t, "stroke filter failed")
                 ErrorReporter.init(context)
                 ErrorReporter.report("stroke filter", t)

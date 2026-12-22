@@ -61,6 +61,7 @@ class HandwritingFrame(
     private var gliding = false
     private var filterMode = false
     private var downLetter: Char? = null
+    private var lastShortToast = 0L
     private var filterSessionUntil = 0L
 
     private val slop = dp(20f)
@@ -404,7 +405,10 @@ class HandwritingFrame(
         writing = false
         filterMode = false
         val cls = if (ok && stroke != null && stroke.isNotEmpty()) {
-            StrokeClassifier.classify(stroke, dp(1f))
+            val minDp = runCatching {
+                org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.strokeMinDp.getValue()
+            }.getOrDefault(20).toFloat()
+            StrokeClassifier.classify(stroke, dp(1f), minDp)
         } else {
             null
         }
@@ -414,6 +418,10 @@ class HandwritingFrame(
         } else {
             // not a deliberate stroke after all: it was a (sloppy) key press, so type the letter
             filterSessionUntil = 0L
+            if (ok && System.currentTimeMillis() - lastShortToast > 2500) {
+                lastShortToast = System.currentTimeMillis()
+                android.widget.Toast.makeText(context, "笔画太短，当作按键处理", android.widget.Toast.LENGTH_SHORT).show()
+            }
             downLetter?.let { sendLetters(it.toString()) }
             strokes.clear()
         }
