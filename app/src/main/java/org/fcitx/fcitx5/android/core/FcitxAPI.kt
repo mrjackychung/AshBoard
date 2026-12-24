@@ -62,6 +62,9 @@ interface FcitxAPI {
 
     suspend fun setEnabledIme(array: Array<String>)
 
+    /** press and release every letter of [letters] in one go */
+    suspend fun sendKeys(letters: String)
+
     suspend fun toggleIme()
     suspend fun activateIme(ime: String)
     suspend fun enumerateIme(forward: Boolean = true)

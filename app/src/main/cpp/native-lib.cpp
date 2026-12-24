@@ -1290,6 +1290,38 @@ struct Cand {
     uint32_t idx;
 };
 
+// points where the finger clearly changes direction: these almost always sit on an intended letter
+std::vector<P> findTurns(const std::vector<P> &p, float kw) {
+    std::vector<P> turns;
+    const int n = (int) p.size();
+    const int w = 4;
+    if (n < 2 * w + 1) return turns;
+    std::vector<float> ang(n, 0.f);
+    for (int i = w; i < n - w; ++i) {
+        float ax = p[i].x - p[i - w].x, ay = p[i].y - p[i - w].y;
+        float bx = p[i + w].x - p[i].x, by = p[i + w].y - p[i].y;
+        float la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+        if (la < 0.15f * kw || lb < 0.15f * kw) continue;
+        float cs = (ax * bx + ay * by) / (la * lb);
+        cs = std::max(-1.f, std::min(1.f, cs));
+        ang[i] = std::acos(cs) * 57.29578f;
+    }
+    for (int i = w; i < n - w; ++i) {
+        if (ang[i] < 50.f) continue;
+        bool localMax = true;
+        for (int j = i - w; j <= i + w; ++j) {
+            if (ang[j] > ang[i]) {
+                localMax = false;
+                break;
+            }
+        }
+        if (!localMax) continue;
+        if (!turns.empty() && std::hypot(p[i].x - turns.back().x, p[i].y - turns.back().y) < 0.5f * kw) continue;
+        turns.push_back(p[i]);
+    }
+    return turns;
+}
+
 std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
                                     const std::vector<float> &keys, int maxResults) {
     std::vector<std::string> out;
@@ -1302,6 +1334,7 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
     const float L = pathLen(raw);
     if (L < kw * 0.8f) return out;
     std::vector<P> user = resample(raw, N);
+    const std::vector<P> turns = findTurns(resample(raw, 64), kw);
     const P s = raw.front();
     const P e = raw.back();
     std::vector<int> starts, ends;
@@ -1360,21 +1393,42 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
                 // the finger touching down / lifting is the most reliable evidence: anchor on it
                 float ds = std::hypot(keys[2 * a] - s.x, keys[2 * a + 1] - s.y) / kw;
                 float de = std::hypot(keys[2 * b] - e.x, keys[2 * b + 1] - e.y) / kw;
-                cands.push_back({d + 0.6f * ds + 0.3f * de, idx});
+                // every letter of the word should be visited by the path ...
+                float cov = 0;
+                for (const P &v: ideal) {
+                    float best = 1e30f;
+                    for (const P &u: user) best = std::min(best, std::hypot(u.x - v.x, u.y - v.y));
+                    float cd = best / kw;
+                    if (cd > 0.55f) cov += (cd - 0.55f) * (cd - 0.55f);
+                }
+                cov /= (float) ideal.size();
+                // ... and every sharp turn of the path should sit on a letter of the word
+                float tp = 0;
+                for (const P &t: turns) {
+                    float best = 1e30f;
+                    for (const P &v: ideal) best = std::min(best, std::hypot(t.x - v.x, t.y - v.y));
+                    float td = best / kw;
+                    if (td > 0.7f) tp += (td - 0.7f) * (td - 0.7f);
+                }
+                if (!turns.empty()) tp /= (float) turns.size();
+                cands.push_back({d + 0.6f * ds + 0.3f * de + 1.2f * cov + 0.8f * tp, idx});
             }
         }
     }
     std::sort(cands.begin(), cands.end(), [](const Cand &x, const Cand &y) { return x.g < y.g; });
+    struct Scored {
+        float score;
+        float g;
+        std::string w;
+    };
+    std::vector<Scored> sc;
     if (kind == 0) {
         size_t top = std::min<size_t>(cands.size(), 40);
-        std::vector<std::pair<float, uint32_t>> sc;
         for (size_t i = 0; i < top; ++i)
-            sc.push_back({cands[i].g + 0.08f * std::log10(1.f + (float) cands[i].idx), cands[i].idx});
-        std::sort(sc.begin(), sc.end());
-        for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i) out.push_back(lex->words[sc[i].second]);
+            sc.push_back({-(cands[i].g + 0.08f * std::log10(1.f + (float) cands[i].idx)), cands[i].g,
+                          lex->words[cands[i].idx]});
     } else {
-        size_t top = std::min<size_t>(cands.size(), 25);
-        std::vector<std::pair<float, std::string>> sc;
+        size_t top = std::min<size_t>(cands.size(), 12);
         std::lock_guard<std::mutex> q(g_queryMutex);
         auto *ime = queryIme();
         for (size_t i = 0; i < top; ++i) {
@@ -1394,14 +1448,12 @@ std::vector<std::string> decodeImpl(int kind, const std::vector<float> &pts,
                     quality = c[0].score() / (float) chars;
                 }
             }
-            sc.push_back({quality - 3.5f * cands[i].g, w});
+            sc.push_back({quality - 3.5f * cands[i].g, cands[i].g, w});
         }
-        std::sort(sc.begin(), sc.end(),
-                  [](const std::pair<float, std::string> &x, const std::pair<float, std::string> &y) {
-                      return x.first > y.first;
-                  });
-        for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i) out.push_back(sc[i].second);
     }
+    std::sort(sc.begin(), sc.end(), [](const Scored &x, const Scored &y) { return x.score > y.score; });
+    for (size_t i = 0; i < sc.size() && (int) i < maxResults; ++i)
+        out.push_back(sc[i].w + "\t" + std::to_string(sc[i].g));
     return out;
 }
 } // namespace glide

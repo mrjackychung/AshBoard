@@ -481,7 +481,7 @@ class HandwritingFrame(
             return
         }
         val best = result.letters[0]
-        if (chinese) {
+        if (result.chinese) {
             // feed the letters to the pinyin engine; its own candidate bar takes over
             sendLetters(best)
             GlideHistory.recordChinese(best)

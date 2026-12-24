@@ -7,7 +7,10 @@ import java.util.concurrent.Executors
 
 /** Glide typing decoder. Lexicons are prepared lazily on a background thread. */
 object GlideEngine {
-    class Result(val letters: List<String>, val altWords: List<String>)
+    /** [chinese] tells how to output: pinyin letters for the engine, or a finished English word */
+    class Result(val letters: List<String>, val altWords: List<String>, val chinese: Boolean)
+
+    private class Entry(val text: String, val score: Float)
 
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -45,6 +48,11 @@ object GlideEngine {
         }
     }
 
+    private fun parse(raw: Array<String>): List<Entry> = raw.map {
+        val i = it.lastIndexOf('\t')
+        if (i > 0) Entry(it.substring(0, i), it.substring(i + 1).toFloatOrNull() ?: 9f) else Entry(it, 9f)
+    }
+
     fun decode(
         context: Context,
         chinese: Boolean,
@@ -55,28 +63,33 @@ object GlideEngine {
     ) {
         ErrorReporter.init(context)
         prepare(context)
-        val ready = if (chinese) pyReady else enReady
-        if (!ready) {
+        if (!enReady && !(chinese && pyReady)) {
             callback(null, "正在准备滑行词库，请稍后再滑…")
             return
         }
         executor.execute {
             try {
-                val letters = PinyinNative.glideDecode(if (chinese) 1 else 0, pts, keys, maxResults).toList()
-                if (letters.isEmpty()) {
-                    callback(null, "没有匹配的词")
+                val en = if (enReady) parse(PinyinNative.glideDecode(0, pts, keys, maxResults)) else emptyList()
+                val py = if (chinese && pyReady) parse(PinyinNative.glideDecode(1, pts, keys, maxResults)) else emptyList()
+                val enBest = en.firstOrNull()
+                val pyBest = py.firstOrNull()
+                // in Chinese mode an English word is also welcome: take it when it clearly fits the path better
+                val useEnglish = !chinese || pyBest == null ||
+                    (enBest != null && enBest.score + 0.2f < pyBest.score)
+                if (useEnglish) {
+                    if (en.isEmpty()) {
+                        callback(null, "没有匹配的词")
+                    } else {
+                        callback(Result(en.map { it.text }, emptyList(), false), null)
+                    }
                     return@execute
                 }
-                val alts = if (chinese) {
-                    letters.drop(1).take(3).mapNotNull { l ->
-                        val r = PinyinNative.queryPinyin(l)
-                        val i = r.lastIndexOf('\t')
-                        if (i > 0) r.substring(0, i) else null
-                    }
-                } else {
-                    emptyList()
-                }
-                callback(Result(letters, alts), null)
+                val alts = py.drop(1).take(3).mapNotNull { e ->
+                    val r = PinyinNative.queryPinyin(e.text)
+                    val i = r.lastIndexOf('\t')
+                    if (i > 0) r.substring(0, i) else null
+                } + en.take(2).map { it.text }
+                callback(Result(py.map { it.text }, alts, true), null)
             } catch (t: Throwable) {
                 ErrorReporter.report("glide decode", t)
                 callback(null, "滑行识别出错")

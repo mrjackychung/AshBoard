@@ -136,6 +136,13 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         }
     }
 
+    override suspend fun sendKeys(letters: String) = withFcitxContext {
+        for (ch in letters) {
+            sendKeyToFcitxChar(ch, 0, 0, false, -1)
+            sendKeyToFcitxChar(ch, 0, 0, true, -1)
+        }
+    }
+
     override suspend fun toggleIme() = withFcitxContext { switchKeepingTyped { toggleInputMethod() } }
     override suspend fun activateIme(ime: String) =
         withFcitxContext { switchKeepingTyped { setInputMethod(ime) } }
