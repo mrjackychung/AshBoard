@@ -119,6 +119,23 @@ class MainFragment : PaddingPreferenceFragment() {
                     }
                 )
             }
+            addCategory("AshBoard 键盘手感 / Feel") {
+                addPreference(
+                    androidx.preference.ListPreference(requireContext()).apply {
+                        key = "ash_space_swipe_ui"
+                        isPersistent = false
+                        title = "空格滑动移动光标的灵敏度"
+                        summary = "改后需要重新打开键盘生效"
+                        entries = arrayOf("高（滑一点就动）", "标准", "低（要滑远一点）", "很低")
+                        entryValues = arrayOf("12", "24", "36", "52")
+                        value = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.spaceSwipeDp.getValue().toString()
+                        setOnPreferenceChangeListener { _, newValue ->
+                            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.spaceSwipeDp.setValue((newValue as String).toInt())
+                            true
+                        }
+                    }
+                )
+            }
             addCategory("AshBoard 手写 / Handwriting") {
                 addPreference(
                     androidx.preference.ListPreference(requireContext()).apply {

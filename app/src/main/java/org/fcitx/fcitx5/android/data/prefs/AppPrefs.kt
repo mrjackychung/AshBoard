@@ -50,6 +50,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val slideMode = int("slide_mode", -1)
         val strokeFilter = bool("stroke_filter", true)
         val strokeMinDp = int("stroke_min_dp", 20)
+        val spaceSwipeDp = int("space_swipe_dp", 24)
         val typoAssist = bool("typo_assist", true)
         val learnTouchHabit = bool("learn_touch_habit", true)
         val touchBiasX = int("touch_bias_x", 0)

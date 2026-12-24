@@ -62,6 +62,14 @@ class HandwritingFrame(
     private var filterMode = false
     private var downLetter: Char? = null
     private var lastShortToast = 0L
+    private var lastDebugToast = 0L
+
+    private fun debugToast(msg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastDebugToast < 1200) return
+        lastDebugToast = now
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
     private var filterSessionUntil = 0L
 
     private val slop = dp(20f)
@@ -295,6 +303,9 @@ class HandwritingFrame(
                     hypot(ev.x - downX, ev.y - downY) > threshold
                 ) {
                     clearAll()
+                    if (mode == HandwritingState.HANDWRITING) {
+                        debugToast(if (filtering) "[诊断] 笔画筛选：已进入" else "[诊断] 普通手写：没有检测到拼音待选")
+                    }
                     filterMode = filtering
                     gliding = mode == HandwritingState.GLIDE
                     beginStroke(downX, downY, downT)
@@ -413,6 +424,7 @@ class HandwritingFrame(
             null
         }
         if (cls != null) {
+            debugToast("[诊断] 识别为笔画 " + StrokeClassifier.symbol(cls))
             onFilterStroke(cls)
             filterSessionUntil = now + 500
         } else {

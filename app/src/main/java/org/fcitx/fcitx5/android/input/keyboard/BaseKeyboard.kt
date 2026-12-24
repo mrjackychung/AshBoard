@@ -72,6 +72,13 @@ abstract class BaseKeyboard(
     private val selectionSwipeThreshold = dp(10f)
     private val inputSwipeThreshold = dp(36f)
 
+    // space bar cursor swipe: how far to move before the cursor starts moving, and per step
+    private val spaceSwipeThreshold = dp(
+        runCatching {
+            org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.spaceSwipeDp.getValue()
+        }.getOrDefault(24).toFloat()
+    )
+
     // a rather large threshold effectively disables swipe of the direction
     private val disabledSwipeThreshold = dp(800f)
 
@@ -155,7 +162,7 @@ abstract class BaseKeyboard(
                 spaceKeys.add(this)
                 swipeEnabled = spaceSwipeMoveCursor.getValue()
                 swipeRepeatEnabled = true
-                swipeThresholdX = selectionSwipeThreshold
+                swipeThresholdX = spaceSwipeThreshold
                 swipeThresholdY = disabledSwipeThreshold
                 onGestureListener = OnGestureListener { view, event ->
                     when (event.type) {
